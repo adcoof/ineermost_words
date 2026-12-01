@@ -7,7 +7,7 @@
 <p align="center">Make every conversation a flutter of the heart.</p>
 
 <p align="center">
-  An Android AI roleplay chat app: bring your own API, build full character profiles, import/export V1/V2/V3 character cards, interact with a Live2D desktop pet, and talk both ways with voice.<br>
+  An Android AI roleplay chat app with an experimental iOS build: bring your own API, build full character profiles, import/export V1/V2/V3 character cards, interact with a Live2D desktop pet, and talk both ways with voice.<br>
   By Sigborn Studio · <a href="https://www.sigborn.xyz">www.sigborn.xyz</a><br>
   中文文档：<a href="README.md">README.md</a>
 </p>
@@ -96,7 +96,7 @@
 
 ## Tech Stack
 
-Flutter (Android, minSdk 24) · Riverpod 3 · Drift/SQLite · dio (hand-rolled SSE decoding) · just_audio · edge_tts / flutter_tts / speech_to_text / record · flutter_inappwebview + PixiJS + pixi-live2d-display · crop_your_image (cropping) · share_plus (export/share) · image / archive (image and OOXML processing)
+Flutter (Android minSdk 24; iOS 15+ experimental) · Riverpod 3 · Drift/SQLite · dio (hand-rolled SSE decoding) · just_audio · edge_tts / flutter_tts / speech_to_text / record · flutter_inappwebview + PixiJS + pixi-live2d-display · crop_your_image (cropping) · share_plus (export/share) · image / archive (image and OOXML processing)
 
 ## Getting Started
 
@@ -112,6 +112,16 @@ flutter build apk --release
 # Output: build/app/outputs/flutter-apk/app-release.apk
 ```
 
+Unsigned iOS IPA via GitHub Actions (macOS runner):
+
+```text
+Actions → Build unsigned iOS IPA → Run workflow
+# Artifact: xinyu-ios-unsigned (.ipa + .sha256)
+```
+
+See [docs/ios-unsigned-build.md](docs/ios-unsigned-build.md). An unsigned IPA must
+be re-signed with Sideloadly / AltStore / a personal Xcode team before installing.
+
 > If Gradle runs out of memory (daemon OOM), see `android/gradle.properties` — JVM flags are tuned for 16 GB machines (`-Xmx4G`).
 
 ## Configuration
@@ -120,6 +130,7 @@ flutter build apk --release
 2. **Voice works out of the box**: TTS/ASR default to MiMo Cloud using a MiMo API profile automatically (decoupled from the chat model); switch engines and voices in Settings → Voice, or fill in dedicated endpoints for OpenAI TTS / custom ASR
 3. MiMo platform notes (verified in practice):
    - Keys only work on `https://token-plan-cn.xiaomimimo.com/v1` (`api.xiaomimimo.com` returns 401)
+   - The API key must match the selected gateway: on `401 Invalid API Key`, check that the profile's base URL and key belong to the same account
    - TTS uses `chat/completions` with an `audio` parameter (**not** `/audio/speech`); exactly 9 voices are available
    - Custom voices go through `mimo-v2.5-tts-voicedesign`: the description goes in the user message and the spoken text in the assistant message — no voice ID involved; two syntheses of the same description differ slightly (stochastic output)
    - ASR `content` must **not** contain any text parts — only `input_audio` is accepted

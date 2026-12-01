@@ -7,7 +7,7 @@
 <p align="center">让每一次对话，都怦然心动</p>
 
 <p align="center">
-  安卓 AI 角色扮演聊天应用：自备 API、完整角色档案与 V1/V2/V3 角色卡导入导出、Live2D 桌宠互动、双向语音对话，以及能帮你创建、改写角色卡的 AI 角色工坊。<br>
+  安卓 / iOS（实验性）AI 角色扮演聊天应用：自备 API、完整角色档案与 V1/V2/V3 角色卡导入导出、Live2D 桌宠互动、双向语音对话，以及能帮你创建、改写角色卡的 AI 角色工坊。<br>
   奇点重现工作室出品 · <a href="https://www.sigborn.xyz">www.sigborn.xyz</a><br>
   English：<a href="README.en.md">README.en.md</a>
 </p>
@@ -114,7 +114,7 @@
 
 ## 技术栈
 
-Flutter（Android，minSdk 24）· Riverpod 3 · Drift/SQLite · dio（SSE 自研解码）· just_audio · edge_tts / flutter_tts / speech_to_text / record · flutter_inappwebview + PixiJS + pixi-live2d-display · crop_your_image（裁剪）· share_plus（导出分享）· image / archive（图片与压缩包）
+Flutter（Android minSdk 24；iOS 15+ 实验性）· Riverpod 3 · Drift/SQLite · dio（SSE 自研解码）· just_audio · edge_tts / flutter_tts / speech_to_text / record · flutter_inappwebview + PixiJS + pixi-live2d-display · crop_your_image（裁剪）· share_plus（导出分享）· image / archive（图片与压缩包）
 
 ## 快速开始
 
@@ -130,6 +130,16 @@ flutter build apk --release
 # 产物: build/app/outputs/flutter-apk/app-release.apk
 ```
 
+iOS 无签名 IPA（GitHub Actions，macOS runner）：
+
+```text
+Actions → Build unsigned iOS IPA → Run workflow
+# 产物 Artifact: xinyu-ios-unsigned（.ipa + .sha256）
+```
+
+详见 [docs/ios-unsigned-build.md](docs/ios-unsigned-build.md)。无签名 IPA 需用
+Sideloadly / AltStore / Xcode 个人团队重签名后才能安装。
+
 > 构建内存不足时（Gradle daemon OOM）参见 `android/gradle.properties`，JVM 参数已按 16GB 内存机器调优（`-Xmx4G`）。
 >
 > 若 release 构建报 `PathExistsException ... flutter_assets/...`，删除 `build/app/intermediates/flutter/release/flutter_assets` 后重试。
@@ -139,7 +149,7 @@ flutter build apk --release
 1. **添加 API 供应商**：设置 → API 供应商 → 填入接口地址（形如 `https://api.xxx.com/v1`，不带 `/chat/completions`）与密钥，可测试连接
 2. **语音开箱即用**：TTS/ASR 默认走 MiMo 云端，自动使用 MiMo API 供应商（与聊天模型解耦）；在 设置 → 语音 可切换引擎与发音人，OpenAI/ASR 独立配置档可填专用接口
 3. MiMo 平台注意事项（实测）：
-   - Key 仅在 `https://token-plan-cn.xiaomimimo.com/v1` 有效（`api.xiaomimimo.com` 返回 401）
+   - Key 必须与所选网关匹配：`401 Invalid API Key` 时检查该 API 供应商的 baseUrl 与 Key 是否属于同一账号
    - TTS 走 `chat/completions` + `audio` 参数（**不是** `/audio/speech`），发音人固定 9 个
    - 音色定制走 `mimo-v2.5-tts-voicedesign`：音色描述进 user 消息、朗读文本进 assistant 消息，无需音色 ID；同描述两次合成音色存在随机差异
    - ASR 的 `content` 中**不能携带任何 text 片段**，只接受 `input_audio`
