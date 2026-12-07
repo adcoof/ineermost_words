@@ -113,6 +113,90 @@
     window.setTimeout(hideToast, 14000);
   }
 
+  /* ---------- 下载前 Star 引导（软提示，不拦下载） ---------- */
+  const starModal = doc.getElementById("starModal");
+  const STAR_UNTIL_KEY = "xinyu-star-prompt-until";
+  const STAR_REMEMBER_MS = 7 * 24 * 60 * 60 * 1000;
+  let pendingDownload = null;
+  let lastFocus = null;
+
+  function starSnoozed() {
+    try {
+      return Number(localStorage.getItem(STAR_UNTIL_KEY) || 0) > Date.now();
+    } catch {
+      return false;
+    }
+  }
+
+  function snoozeStar() {
+    try {
+      localStorage.setItem(STAR_UNTIL_KEY, String(Date.now() + STAR_REMEMBER_MS));
+    } catch {
+      /* 隐私模式下忽略 */
+    }
+  }
+
+  function rememberStarChoice() {
+    const box = doc.getElementById("starRemember");
+    if (!box || box.checked) snoozeStar();
+  }
+
+  function openStarModal(href) {
+    if (!starModal) return;
+    pendingDownload = href;
+    lastFocus = doc.activeElement;
+    starModal.hidden = false;
+    doc.body.classList.add("is-locked");
+    const hint = starModal.querySelector("[data-star-hint]");
+    if (hint) hint.hidden = true;
+    starModal.querySelector("[data-star-download]")?.focus({ preventScroll: true });
+  }
+
+  function closeStarModal() {
+    if (!starModal || starModal.hidden) return;
+    rememberStarChoice();
+    starModal.hidden = true;
+    doc.body.classList.remove("is-locked");
+    pendingDownload = null;
+    if (lastFocus && typeof lastFocus.focus === "function") {
+      lastFocus.focus({ preventScroll: true });
+    }
+  }
+
+  if (starModal) {
+    doc.addEventListener("click", (event) => {
+      const link = event.target.closest('a[href^="/dl/"]');
+      if (!link) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (starSnoozed()) return;
+      event.preventDefault();
+      openStarModal(link.getAttribute("href"));
+    });
+
+    starModal.querySelectorAll("[data-star-close]").forEach((el) => {
+      el.addEventListener("click", closeStarModal);
+    });
+
+    starModal.querySelector("[data-star-download]")?.addEventListener("click", () => {
+      const href = pendingDownload || "/dl/gitee";
+      rememberStarChoice();
+      starModal.hidden = true;
+      doc.body.classList.remove("is-locked");
+      window.location.assign(href);
+    });
+
+    starModal.querySelectorAll("[data-star-go]").forEach((a) => {
+      a.addEventListener("click", () => {
+        const hint = starModal.querySelector("[data-star-hint]");
+        if (hint) hint.hidden = false;
+      });
+    });
+
+    doc.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !starModal.hidden) closeStarModal();
+    });
+  }
+
   /* ---------- 锚点平滑滚动兜底（旧浏览器） ---------- */
   if (!("scrollBehavior" in root.style)) {
     doc.querySelectorAll('a[href^="#"]').forEach((a) => {
