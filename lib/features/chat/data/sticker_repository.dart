@@ -104,9 +104,10 @@ class StickerRepository {
     return paths;
   }
 
-  /// 首次启动为内置角色羽伊导入默认贴纸（幂等）。
+  /// 首次启动为内置角色羽伊补全默认贴纸（幂等、可补缺）。
   ///
-  /// 已有任何贴纸则只补标记、不重复导入，保留用户自己添加的贴纸。
+  /// 按心情计数补缺：某心情已有 N 张时，只导入默认列表第 N+1 张及之后的；
+  /// 这样新安装会得到 21 张，已手动导入部分贴纸的用户也不会重复。
   Future<void> ensureDefaultStickers() async {
     final seeded = await (db.select(
       db.settings,
@@ -119,14 +120,16 @@ class StickerRepository {
     final existing = await (db.select(
       db.stickers,
     )..where((t) => t.characterId.equals(kDefaultCharacterId))).get();
-    if (existing.isNotEmpty) {
-      await _markDefaultStickersSeeded();
-      return;
+    final existingByMood = <String, int>{};
+    for (final row in existing) {
+      existingByMood[row.mood] = (existingByMood[row.mood] ?? 0) + 1;
     }
     try {
       for (final entry in kDefaultStickerAssets.entries) {
+        final have = existingByMood[entry.key] ?? 0;
+        if (have >= entry.value.length) continue;
         final images = <Uint8List>[];
-        for (final asset in entry.value) {
+        for (final asset in entry.value.skip(have)) {
           final data = await rootBundle.load(asset);
           images.add(
             data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
