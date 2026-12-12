@@ -74,16 +74,14 @@ void main() {
   Map<String, dynamic> decodeExport({
     required CharacterCardFormat format,
     bool includeXinyuExtension = true,
-  }) =>
-      jsonDecode(
-            exporter.exportJsonString(
-              format: format,
-              character: character,
-              lore: lore,
-              includeXinyuExtension: includeXinyuExtension,
-            ),
-          )
-          as Map<String, dynamic>;
+  }) => jsonDecode(
+    exporter.exportJsonString(
+      format: format,
+      character: character,
+      lore: lore,
+      includeXinyuExtension: includeXinyuExtension,
+    ),
+  ) as Map<String, dynamic>;
 
   test('V2 JSON：标准字段、扩展、世界书与根字段', () {
     final json = decodeExport(format: CharacterCardFormat.v2Json);

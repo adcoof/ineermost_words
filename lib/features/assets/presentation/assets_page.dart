@@ -3,6 +3,8 @@
 /// 本版只做入口聚合；统一资产表、多立绘/服装、角色-Live2D 绑定留到后续。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,7 +22,7 @@ class AssetsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('角色资产')),
+      appBar: AppBar(title: const AppText('角色资产')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -77,8 +79,8 @@ class AssetsPage extends ConsumerWidget {
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         leading: Icon(icon),
-        title: Text(title),
-        subtitle: Text(subtitle),
+        title: AppText(title),
+        subtitle: AppText(subtitle),
         trailing: const Icon(Icons.chevron_right),
         onTap: onTap,
       ),
@@ -86,9 +88,7 @@ class AssetsPage extends ConsumerWidget {
   }
 
   Future<void> _push(BuildContext context, Widget page) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => page),
-    );
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 
   /// 立绘/表情包都先选角色，再打开对应子页面。
@@ -97,13 +97,13 @@ class AssetsPage extends ConsumerWidget {
     WidgetRef ref,
     Widget Function(Character character) builder,
   ) async {
-    final characters =
-        await ref.read(characterRepositoryProvider).listCharacters();
+    final characters = await ref
+        .read(characterRepositoryProvider)
+        .listCharacters();
     if (!context.mounted) return;
     if (characters.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('还没有角色，先去工坊创建或导入一个')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: AppText('还没有角色，先去工坊创建或导入一个')));
       return;
     }
 
@@ -126,8 +126,7 @@ class AssetsPage extends ConsumerWidget {
       ),
     );
     if (selected == null || !context.mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => builder(selected)),
-    );
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => builder(selected)));
   }
 }

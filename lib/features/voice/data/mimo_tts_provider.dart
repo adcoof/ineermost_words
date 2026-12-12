@@ -16,6 +16,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
 import 'package:dio/dio.dart';
 
 import '../../../core/errors/app_exception.dart';
@@ -73,7 +74,7 @@ class MimoTtsProvider implements TtsProvider {
 
   ApiProfile _resolveEndpoint() {
     if (baseUrl.trim().isEmpty) {
-      throw const AuthException('请先在「语音」中选择 MiMo API 供应商');
+      throw AuthException(tr('请先在「语音」中选择 MiMo API 供应商'));
     }
     return ApiProfile(
       id: '',
@@ -150,13 +151,17 @@ class MimoTtsProvider implements TtsProvider {
       if (status < 200 || status >= 300) {
         final msg = _errorMessage(data) ?? 'HTTP $status';
         if (status == 401 || status == 403) {
-          throw AuthException('TTS 鉴权失败：$msg');
+          throw AuthException(trArgs('TTS 鉴权失败：{msg}', {'msg': msg}));
         }
-        throw ServerException('TTS 请求失败：$msg', null, status);
+        throw ServerException(
+          trArgs('TTS 请求失败：{msg}', {'msg': msg}),
+          null,
+          status,
+        );
       }
       final audioB64 = _audioData(data);
       if (audioB64 == null || audioB64.isEmpty) {
-        throw const ServerException('TTS 响应中没有音频数据', null, 200);
+        throw ServerException(tr('TTS 响应中没有音频数据'), null, 200);
       }
       return TtsAudio(mimeType: 'mp3', bytes: base64Decode(audioB64));
     } on DioException catch (e) {

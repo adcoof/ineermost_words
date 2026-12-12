@@ -12,6 +12,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
@@ -41,6 +42,9 @@ class MimoAsrProvider implements AsrProvider {
   /// 「语音 API 供应商」选择（mimo 档注入）：显式选择或自动 MiMo。
   final Future<ApiProfile?> Function()? apiProfileGet;
 
+  /// MiMo 备用供应商（mimo 档注入）：首选 Key 失效时依次尝试。
+  final Future<List<ApiProfile>> Function()? apiProfileCandidatesGet;
+
   AsrCallbacks? _callbacks;
   bool _recording = false;
   String? _recordPath;
@@ -51,6 +55,7 @@ class MimoAsrProvider implements AsrProvider {
     required this.model,
     this.customConfigGet,
     this.apiProfileGet,
+    this.apiProfileCandidatesGet,
     Dio? dio,
     AudioRecorder? recorder,
   }) : _dio =
@@ -100,7 +105,7 @@ class MimoAsrProvider implements AsrProvider {
     if (custom != null) return custom;
     final selected = await apiProfileGet?.call();
     if (selected != null) return selected;
-    throw const AuthException('请先在「语音」中选择 MiMo API 供应商');
+    throw AuthException(tr('请先在「语音」中选择 MiMo API 供应商'));
   }
 
   /// 该 ASR 能否启用：专用 baseUrl 非空，或独立配置非空，
@@ -108,7 +113,10 @@ class MimoAsrProvider implements AsrProvider {
   Future<bool> canUse() async {
     if (baseUrl.trim().isNotEmpty) return true;
     if (await _customEndpoint() != null) return true;
-    return await apiProfileGet?.call() != null;
+    if (await apiProfileGet?.call() != null) return true;
+    final candidates = await apiProfileCandidatesGet?.call();
+    return candidates != null &&
+        candidates.any((p) => p.apiKey.trim().isNotEmpty);
   }
 
   @override
@@ -131,7 +139,7 @@ class MimoAsrProvider implements AsrProvider {
       _recording = true;
     } catch (e) {
       _recordPath = null;
-      callbacks.onError(UnknownException('无法开始录音', e));
+      callbacks.onError(UnknownException(tr('无法开始录音'), e));
     }
   }
 
@@ -156,7 +164,7 @@ class MimoAsrProvider implements AsrProvider {
       if (e is AppException) {
         cb?.onError(e);
       } else {
-        cb?.onError(UnknownException('语音识别失败', e));
+        cb?.onError(UnknownException(tr('语音识别失败'), e));
       }
     } finally {
       _recordPath = null;
@@ -178,7 +186,6 @@ class MimoAsrProvider implements AsrProvider {
   ///
   /// 公开方法：供单测直调（不经过录音链路），录音链路在 [stop] 里调用它。
   Future<String> transcribe(List<int> wavBytes) async {
-    final endpoint = await _resolveEndpoint();
     // 模型优先级：构造 model > 独立配置 model > 默认（聊天回落档用默认，
     // 不能拿聊天模型名当 ASR 模型）。
     var asrModel = model.trim();
@@ -187,6 +194,48 @@ class MimoAsrProvider implements AsrProvider {
     }
     if (asrModel.isEmpty) asrModel = defaultModel;
     final wavB64 = base64Encode(wavBytes);
+
+    // 首选 + MiMo 备用供应商；某个 Key 失效时换下一个，而不是整条失败。
+    Object? firstError;
+    final endpoints = <ApiProfile>[];
+    try {
+      endpoints.add(await _resolveEndpoint());
+    } catch (e) {
+      firstError = e;
+    }
+    final candidates =
+        await apiProfileCandidatesGet?.call() ?? const <ApiProfile>[];
+    for (final p in candidates) {
+      if (p.baseUrl.trim().isEmpty || p.apiKey.trim().isEmpty) continue;
+      final duplicate = endpoints.any(
+        (e) => e.baseUrl == p.baseUrl && e.apiKey == p.apiKey,
+      );
+      if (!duplicate) endpoints.add(p);
+    }
+    if (endpoints.isEmpty) {
+      throw firstError is AppException
+          ? firstError
+          : AuthException(tr('请先在「语音」中选择 MiMo API 供应商'));
+    }
+
+    for (final endpoint in endpoints) {
+      try {
+        return await _transcribeWith(endpoint, asrModel, wavB64);
+      } catch (e) {
+        firstError ??= e;
+        // 只对鉴权失败换供应商；网络/格式错误换人也没用。
+        if (e is! AuthException) rethrow;
+      }
+    }
+    if (firstError is AppException) throw firstError;
+    throw UnknownException(tr('语音识别失败'), firstError);
+  }
+
+  Future<String> _transcribeWith(
+    ApiProfile endpoint,
+    String asrModel,
+    String wavB64,
+  ) async {
     try {
       final response = await _dio.post<dynamic>(
         OpenAiChatApiClient.completionsUrl(endpoint.baseUrl),
@@ -222,9 +271,13 @@ class MimoAsrProvider implements AsrProvider {
       if (status < 200 || status >= 300) {
         final msg = _errorMessage(data) ?? 'HTTP $status';
         if (status == 401 || status == 403) {
-          throw AuthException('识别鉴权失败：$msg');
+          throw AuthException(trArgs('识别鉴权失败：{msg}', {'msg': msg}));
         }
-        throw ServerException('识别请求失败：$msg', null, status);
+        throw ServerException(
+          trArgs('识别请求失败：{msg}', {'msg': msg}),
+          null,
+          status,
+        );
       }
       return _content(data) ?? '';
     } on DioException catch (e) {

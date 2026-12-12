@@ -9,16 +9,20 @@ class ImageViewerPage extends StatefulWidget {
   final List<String> paths;
   final int initialIndex;
 
-  const ImageViewerPage(
-      {super.key, required this.paths, this.initialIndex = 0});
+  const ImageViewerPage({
+    super.key,
+    required this.paths,
+    this.initialIndex = 0,
+  });
 
   @override
   State<ImageViewerPage> createState() => _ImageViewerPageState();
 }
 
 class _ImageViewerPageState extends State<ImageViewerPage> {
-  late final PageController _controller =
-      PageController(initialPage: widget.initialIndex);
+  late final PageController _controller = PageController(
+    initialPage: widget.initialIndex,
+  );
   late int _index = widget.initialIndex;
 
   @override
@@ -67,7 +71,9 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
                       child: Text(
                         '${_index + 1}/${widget.paths.length}',
                         style: const TextStyle(
-                            color: Colors.white70, fontSize: 13),
+                          color: Colors.white70,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                   ),

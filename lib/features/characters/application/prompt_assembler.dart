@@ -22,6 +22,7 @@ import '../../chat/domain/models.dart';
 import '../domain/character.dart';
 import '../domain/lore_entry.dart';
 import '../domain/memory_fact.dart';
+import 'memory_doc.dart';
 
 /// 跨会话原文片段（按会话分组），供提示词渲染「【会话：标题】」。
 class PastSession {
@@ -211,10 +212,7 @@ class PromptAssembler {
     final profileText = character.profile.promptText.trim();
     if (profileText.isNotEmpty) {
       const header = '【角色档案补充设定】（按设定扮演，不要逐条复述）\n';
-      final cap = math.min(
-        1200,
-        math.max(300, (tokenBudget * 0.12).floor()),
-      );
+      final cap = math.min(1200, math.max(300, (tokenBudget * 0.12).floor()));
       var body = profileText;
       if (_cost('$header$body') > cap) {
         final available = math.max(8, cap - _cost(header));
@@ -283,13 +281,19 @@ class PromptAssembler {
       }
     }
 
-    if (memorySummary.trim().isNotEmpty) {
+    // 本地保存完整记忆供查看页展示；注入提示词时按预算裁剪，
+    // 避免长记忆每轮都占用大量上下文。
+    final memoryText = truncateMemoryDoc(
+      memorySummary,
+      kMemorySummaryPromptMaxChars,
+    );
+    if (memoryText.isNotEmpty) {
       final msg = ApiMessage(
         role: 'system',
         content:
             '以下是该角色对过往对话的记忆摘要（第一人称，由历次对话自动整理，'
             '可能不完整），请自然延续这些记忆与关系进展，不要生硬复述：\n'
-            '${memorySummary.trim()}',
+            '$memoryText',
       );
       system.add(msg);
       memoryTokens += _cost(msg.content);
@@ -344,13 +348,14 @@ class PromptAssembler {
       }
     }
 
-    if (userSummary.trim().isNotEmpty) {
+    final userText = truncateMemoryDoc(userSummary, kUserSummaryPromptMaxChars);
+    if (userText.isNotEmpty) {
       final msg = ApiMessage(
         role: 'system',
         content:
             '以下是该角色对这位用户的了解（角色视角，由历次对话自动整理），'
             '请据此自然地对待用户、体现你对TA的熟悉，不要生硬复述：\n'
-            '${userSummary.trim()}',
+            '$userText',
       );
       system.add(msg);
       memoryTokens += _cost(msg.content);
@@ -403,10 +408,7 @@ class PromptAssembler {
       loreBefore,
       '以下是本场景的世界书设定（仅作背景事实，不要逐条复述）：',
     );
-    final loreAfterMsg = loreMessage(
-      loreAfter,
-      '以下是紧邻当前场景的世界书补充设定（不要逐条复述）：',
-    );
+    final loreAfterMsg = loreMessage(loreAfter, '以下是紧邻当前场景的世界书补充设定（不要逐条复述）：');
 
     final budget = (tokenBudget * 0.9).floor();
     final chosen = _selectHistory(
@@ -426,8 +428,8 @@ class PromptAssembler {
 
     // 历史后置指令（v2.1）：放在历史与世界书 after 之后、当前输入之前，
     // 限 1000 字符并保留尾部。
-    final postHistory =
-        character.profile.runConfig.postHistoryInstructions.trim();
+    final postHistory = character.profile.runConfig.postHistoryInstructions
+        .trim();
     ApiMessage? postHistoryMsg;
     if (postHistory.isNotEmpty) {
       postHistoryMsg = ApiMessage(
@@ -545,7 +547,8 @@ class PromptAssembler {
       if (anchors &&
           prevTs != null &&
           item.message.createdAt.difference(prevTs) >= kTimeAnchorGap) {
-        content = '【${timeAnchorLabel(currentTime, item.message.createdAt)}】$content';
+        content =
+            '【${timeAnchorLabel(currentTime, item.message.createdAt)}】$content';
       }
       prevTs = item.message.createdAt;
       wire.add(ApiMessage(role: item.message.role.wire, content: content));

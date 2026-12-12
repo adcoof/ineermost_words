@@ -41,17 +41,19 @@ void main() {
     });
 
     test('JSON 卡导入：source=st_v2，字段映射', () async {
-      final card = utf8.encode(jsonEncode({
-        'spec': 'chara_card_v2',
-        'data': {
-          'name': '林小雨',
-          'description': '银发',
-          'personality': '冷淡',
-          'scenario': '天台',
-          'first_mes': '……你来干什么？',
-          'mes_example': '{{user}}：你好',
-        },
-      }));
+      final card = utf8.encode(
+        jsonEncode({
+          'spec': 'chara_card_v2',
+          'data': {
+            'name': '林小雨',
+            'description': '银发',
+            'personality': '冷淡',
+            'scenario': '天台',
+            'first_mes': '……你来干什么？',
+            'mes_example': '{{user}}：你好',
+          },
+        }),
+      );
       final c = await repo.importFromBytes(Uint8List.fromList(card));
       expect(c.name, '林小雨');
       expect(c.source, 'st_v2');
@@ -144,8 +146,8 @@ void main() {
       expect(result.character.extensions.bookMeta['name'], '世界观');
       expect(result.warnings, contains('世界书 1 条待导入，默认禁用'));
 
-      final lore =
-          await LoreRepository(db).listForCharacter(result.character.id);
+      final lore = await LoreRepository(db)
+          .listForCharacter(result.character.id);
       expect(lore, hasLength(1));
       expect(lore.single.enabled, isFalse);
       expect(lore.single.keys, ['天台']);
@@ -167,7 +169,9 @@ void main() {
         runConfig: RunConfigProfile(systemPrompt: '保持冷淡'),
       );
       const extensions = CharacterExtensions(
-        stExtensions: {'depth_prompt': {'depth': 4}},
+        stExtensions: {
+          'depth_prompt': {'depth': 4},
+        },
         unknownData: {'nickname': '小雪'},
         unknownRoot: {'extra_root': true},
       );
@@ -191,9 +195,7 @@ void main() {
     test('save 更新时快照旧状态，内容未变不重复', () async {
       final c = repo.blank().copyWith(
         name: '旧名',
-        profile: const CharacterProfile(
-          basic: BasicProfile(nickname: '旧昵称'),
-        ),
+        profile: const CharacterProfile(basic: BasicProfile(nickname: '旧昵称')),
       );
       await repo.save(c);
       expect(await repo.listVersions(c.id), isEmpty);
@@ -232,9 +234,7 @@ void main() {
     test('恢复版本：写回旧档案，并把当前状态存为 restore', () async {
       final c = repo.blank().copyWith(
         name: '旧名',
-        profile: const CharacterProfile(
-          basic: BasicProfile(nickname: '旧昵称'),
-        ),
+        profile: const CharacterProfile(basic: BasicProfile(nickname: '旧昵称')),
       );
       await repo.save(c);
       await repo.save(c.copyWith(name: '新名'));

@@ -3,6 +3,8 @@
 /// 展示约 2 秒后自动进入主界面；任意点按可跳过。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -42,9 +44,10 @@ class _SplashPageState extends State<SplashPage>
       duration: const Duration(milliseconds: 900),
     );
     _fade = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
-    _scale = Tween<double>(begin: 0.88, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
-    );
+    _scale = Tween<double>(
+      begin: 0.88,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
     _controller.forward();
     _timer = Timer(widget.duration, _go);
   }
@@ -52,9 +55,8 @@ class _SplashPageState extends State<SplashPage>
   void _go() {
     if (_navigated || !mounted) return;
     _navigated = true;
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => widget.next),
-    );
+    Navigator.of(context)
+        .pushReplacement(MaterialPageRoute(builder: (_) => widget.next));
   }
 
   @override
@@ -113,7 +115,7 @@ class _SplashPageState extends State<SplashPage>
                     ),
                   ),
                   const SizedBox(height: 28),
-                  const Text(
+                  const AppText(
                     '心语',
                     style: TextStyle(
                       fontSize: 40,
@@ -123,7 +125,7 @@ class _SplashPageState extends State<SplashPage>
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Text(
+                  AppText(
                     '让每一次对话，都怦然心动',
                     style: TextStyle(
                       fontSize: 14,
@@ -143,12 +145,13 @@ class _SplashPageState extends State<SplashPage>
                           width: 34,
                           height: 34,
                           errorBuilder: (_, _, _) => const Icon(
-                              Icons.bolt,
-                              size: 20,
-                              color: BrandColors.muted),
+                            Icons.bolt,
+                            size: 20,
+                            color: BrandColors.muted,
+                          ),
                         ),
                         const SizedBox(width: 8),
-                        const Text(
+                        const AppText(
                           '由奇点重现工作室制作',
                           style: TextStyle(
                             fontSize: 12,

@@ -7,21 +7,30 @@ void main() {
 
   group('KeywordEmotionDetector', () {
     test('中文情绪词命中', () {
-      expect(detector.detect('你、你在说什么啊！！气死我了！'),
-          const [EmotionEvent('emotion', 'angry')]);
-      expect(
-          detector.detect('今天好开心啊哈哈'), const [EmotionEvent('emotion', 'happy')]);
-      expect(detector.detect('呜呜……你怎么能这么说'), const [EmotionEvent('emotion', 'sad')]);
-      expect(detector.detect('*脸红* 才、才没有害羞！'),
-          const [EmotionEvent('emotion', 'shy')]);
-      expect(detector.detect('居然是你？！没想到'),
-          const [EmotionEvent('emotion', 'surprised')]);
+      expect(detector.detect('你、你在说什么啊！！气死我了！'), const [
+        EmotionEvent('emotion', 'angry'),
+      ]);
+      expect(detector.detect('今天好开心啊哈哈'), const [
+        EmotionEvent('emotion', 'happy'),
+      ]);
+      expect(detector.detect('呜呜……你怎么能这么说'), const [
+        EmotionEvent('emotion', 'sad'),
+      ]);
+      expect(detector.detect('*脸红* 才、才没有害羞！'), const [
+        EmotionEvent('emotion', 'shy'),
+      ]);
+      expect(detector.detect('居然是你？！没想到'), const [
+        EmotionEvent('emotion', 'surprised'),
+      ]);
     });
 
     test('英文词不区分大小写', () {
-      expect(detector.detect('I am SO MAD at you!'),
-          const [EmotionEvent('emotion', 'angry')]);
-      expect(detector.detect('That is Happy news'), const [EmotionEvent('emotion', 'happy')]);
+      expect(detector.detect('I am SO MAD at you!'), const [
+        EmotionEvent('emotion', 'angry'),
+      ]);
+      expect(detector.detect('That is Happy news'), const [
+        EmotionEvent('emotion', 'happy'),
+      ]);
     });
 
     test('多情绪各命中一次且不重复', () {
@@ -49,7 +58,9 @@ void main() {
     });
 
     test('否定词只抑制紧邻前缀，稍远的真情绪仍触发', () {
-      expect(detector.detect('我才没有不开心，只是有点生气'), const [EmotionEvent('emotion', 'angry')]);
+      expect(detector.detect('我才没有不开心，只是有点生气'), const [
+        EmotionEvent('emotion', 'angry'),
+      ]);
     });
   });
 }

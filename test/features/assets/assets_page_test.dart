@@ -31,10 +31,7 @@ void main() {
 
     await tester.tap(find.text('角色立绘'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('还没有角色，先去工坊创建或导入一个'),
-      findsNothing,
-    );
+    expect(find.text('还没有角色，先去工坊创建或导入一个'), findsNothing);
     expect(find.text('阿雪'), findsOneWidget);
     await tester.tap(find.text('阿雪'));
     await tester.pumpAndSettle();

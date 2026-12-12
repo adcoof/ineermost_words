@@ -80,14 +80,16 @@ void main() {
   });
 
   test('坏 JSON 关键词按空处理', () async {
-    await db.into(db.loreEntries).insert(
-      LoreEntriesCompanion.insert(
-        id: 'bad',
-        characterId: 'ch1',
-        keys: const Value('not-json'),
-        createdAt: DateTime(2026, 1, 1),
-      ),
-    );
+    await db
+        .into(db.loreEntries)
+        .insert(
+          LoreEntriesCompanion.insert(
+            id: 'bad',
+            characterId: 'ch1',
+            keys: const Value('not-json'),
+            createdAt: DateTime(2026, 1, 1),
+          ),
+        );
     final list = await repo.listForCharacter('ch1');
     expect(list.single.keys, isEmpty);
   });

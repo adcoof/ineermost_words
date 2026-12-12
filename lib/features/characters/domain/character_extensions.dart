@@ -57,9 +57,7 @@ class CharacterExtensions {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is Map) {
-        return CharacterExtensions.fromJson(
-          Map<String, dynamic>.from(decoded),
-        );
+        return CharacterExtensions.fromJson(Map<String, dynamic>.from(decoded));
       }
     } catch (_) {
       // 坏数据按空扩展处理；不阻塞角色读取。
@@ -110,9 +108,7 @@ class CharacterExtensions {
 
 Map<String, dynamic> _readMap(Object? value) {
   if (value is Map) {
-    return Map<String, dynamic>.unmodifiable(
-      Map<String, dynamic>.from(value),
-    );
+    return Map<String, dynamic>.unmodifiable(Map<String, dynamic>.from(value));
   }
   return const {};
 }

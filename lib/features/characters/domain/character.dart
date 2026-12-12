@@ -31,6 +31,7 @@ class Character {
     'st_v1' => 'SillyTavern 卡 · V1',
     'st_v2' => 'SillyTavern 卡 · V2',
     'st_v3' => 'SillyTavern 卡 · V3',
+    'builtin' => '内置角色',
     _ => '手动创建',
   };
 
@@ -73,21 +74,20 @@ class Character {
     String? source,
     CharacterProfile? profile,
     CharacterExtensions? extensions,
-  }) =>
-      Character(
-        id: id,
-        name: name ?? this.name,
-        description: description ?? this.description,
-        personality: personality ?? this.personality,
-        scenario: scenario ?? this.scenario,
-        firstMessage: firstMessage ?? this.firstMessage,
-        exampleDialogue: exampleDialogue ?? this.exampleDialogue,
-        alternateGreetings: alternateGreetings ?? this.alternateGreetings,
-        avatarPath: clearAvatar ? null : (avatarPath ?? this.avatarPath),
-        source: source ?? this.source,
-        profile: profile ?? this.profile,
-        extensions: extensions ?? this.extensions,
-        createdAt: createdAt,
-        updatedAt: DateTime.now(),
-      );
+  }) => Character(
+    id: id,
+    name: name ?? this.name,
+    description: description ?? this.description,
+    personality: personality ?? this.personality,
+    scenario: scenario ?? this.scenario,
+    firstMessage: firstMessage ?? this.firstMessage,
+    exampleDialogue: exampleDialogue ?? this.exampleDialogue,
+    alternateGreetings: alternateGreetings ?? this.alternateGreetings,
+    avatarPath: clearAvatar ? null : (avatarPath ?? this.avatarPath),
+    source: source ?? this.source,
+    profile: profile ?? this.profile,
+    extensions: extensions ?? this.extensions,
+    createdAt: createdAt,
+    updatedAt: DateTime.now(),
+  );
 }

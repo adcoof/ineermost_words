@@ -187,8 +187,7 @@ class CharacterCardExporter {
       'mes_example': character.exampleDialogue,
       'creator_notes': profile.creator.notes,
       'system_prompt': profile.runConfig.systemPrompt,
-      'post_history_instructions':
-          profile.runConfig.postHistoryInstructions,
+      'post_history_instructions': profile.runConfig.postHistoryInstructions,
       'alternate_greetings': character.alternateGreetings,
       'tags': profile.creator.tags,
       'creator': profile.creator.author,
@@ -216,9 +215,7 @@ class CharacterCardExporter {
     Character character, {
     required bool includeXinyuExtension,
   }) {
-    final extensions = <String, dynamic>{
-      ...character.extensions.stExtensions,
-    };
+    final extensions = <String, dynamic>{...character.extensions.stExtensions};
     if (includeXinyuExtension) {
       extensions['xinyu'] = <String, dynamic>{
         'format': 1,

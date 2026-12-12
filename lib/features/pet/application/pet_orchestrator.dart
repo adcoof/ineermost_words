@@ -65,8 +65,11 @@ class PetOrchestrator {
         _motionGuardTimer = Timer(const Duration(seconds: 3), () {
           _motionPriorityFloor = 0;
         });
-        await controller.startMotion(command.motionGroup,
-            index: command.motionIndex, priority: command.priority);
+        await controller.startMotion(
+          command.motionGroup,
+          index: command.motionIndex,
+          priority: command.priority,
+        );
         _lastCommand = command;
       case PetCommandType.setLipSync:
         await controller.setLipSync(command.lipSyncValue);

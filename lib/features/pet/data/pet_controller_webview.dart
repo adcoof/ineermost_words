@@ -53,10 +53,12 @@ class PetControllerWebview implements PetController {
           final map = json is String
               ? jsonDecode(json) as Map<String, dynamic>
               : Map<String, dynamic>.from(json as Map);
-          _events.add(PetUserEvent(
-            map['event']?.toString() ?? 'unknown',
-            message: map['message']?.toString(),
-          ));
+          _events.add(
+            PetUserEvent(
+              map['event']?.toString() ?? 'unknown',
+              message: map['message']?.toString(),
+            ),
+          );
         } catch (_) {
           // 忽略无法解析的回报。
         }
@@ -86,7 +88,9 @@ class PetControllerWebview implements PetController {
 
   @override
   Future<void> loadModel(String entryJsonPath) async {
-    _eval('window.petHost && petHost.loadModel(${_q('file://$entryJsonPath')});');
+    _eval(
+      'window.petHost && petHost.loadModel(${_q('file://$entryJsonPath')});',
+    );
   }
 
   @override
@@ -95,8 +99,14 @@ class PetControllerWebview implements PetController {
   }
 
   @override
-  Future<void> startMotion(String group, {int index = 0, int priority = 1}) async {
-    _eval('window.petHost && petHost.startMotion(${_q(group)}, $index, $priority);');
+  Future<void> startMotion(
+    String group, {
+    int index = 0,
+    int priority = 1,
+  }) async {
+    _eval(
+      'window.petHost && petHost.startMotion(${_q(group)}, $index, $priority);',
+    );
   }
 
   @override

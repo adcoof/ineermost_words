@@ -38,6 +38,47 @@ class _FakeAdapter implements HttpClientAdapter {
   }
 }
 
+/// 按 host 返回不同响应的适配器：bad.example.com 401，其余成功。
+class _RoutingAdapter implements HttpClientAdapter {
+  final List<String> hosts = [];
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    hosts.add(options.uri.host);
+    if (options.uri.host == 'bad.example.com') {
+      return ResponseBody.fromBytes(
+        utf8.encode('{"error":{"message":"Invalid API Key"}}'),
+        401,
+        headers: {
+          Headers.contentTypeHeader: ['application/json'],
+        },
+      );
+    }
+    return ResponseBody.fromBytes(
+      utf8.encode(
+        jsonEncode({
+          'choices': [
+            {
+              'message': {'content': '备用成功'},
+            },
+          ],
+        }),
+      ),
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['application/json'],
+      },
+    );
+  }
+}
+
 /// 递归收集 [node] 内所有 Map 的键（用于「body 不得含 text 键」断言）。
 Set<String> _findKeys(dynamic node) {
   final keys = <String>{};
@@ -204,6 +245,42 @@ void main() {
         provider(adapter).transcribe([0x00]),
         throwsA(isA<AuthException>()),
       );
+    });
+
+    test('首选供应商 401：自动切换下一个 MiMo 供应商', () async {
+      final adapter = _RoutingAdapter();
+      final dio = Dio()..httpClientAdapter = adapter;
+      final provider = MimoAsrProvider(
+        baseUrl: '',
+        apiKey: '',
+        model: '',
+        dio: dio,
+        apiProfileGet: () async => const ApiProfile(
+          id: 'bad',
+          name: 'MiMo 失效',
+          baseUrl: 'https://bad.example.com/v1',
+          apiKey: 'sk-bad',
+          model: 'mimo-v2.6-flash',
+          temperature: 1.0,
+          extraHeaders: '{}',
+          isDefault: false,
+        ),
+        apiProfileCandidatesGet: () async => const [
+          ApiProfile(
+            id: 'good',
+            name: 'MiMo 备用',
+            baseUrl: 'https://good.example.com/v1',
+            apiKey: 'sk-good',
+            model: 'mimo-v2.6-flash',
+            temperature: 1.0,
+            extraHeaders: '{}',
+            isDefault: false,
+          ),
+        ],
+      );
+
+      expect(await provider.transcribe([0x00]), '备用成功');
+      expect(adapter.hosts, ['bad.example.com', 'good.example.com']);
     });
 
     test('400 且带 error.message 转 ServerException（含服务端文案）', () async {

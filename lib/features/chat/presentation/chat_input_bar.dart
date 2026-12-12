@@ -3,6 +3,10 @@
 /// 按住麦克风：打断 TTS 播报并开始识别；松手：识别结果直接发送。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -56,9 +60,11 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
       picked++;
     }
     if (picked < files.length && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('最多 $kMaxImagesPerMessage 张图片')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(trArgs('最多 {n} 张图片', {'n': '$kMaxImagesPerMessage'})),
+        ),
+      );
     }
     setState(() {});
   }
@@ -90,7 +96,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     if (!status.isGranted) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('需要麦克风权限才能语音输入')));
+            .showSnackBar(const SnackBar(content: AppText('需要麦克风权限才能语音输入')));
       }
       return;
     }
@@ -145,9 +151,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     if (text.isNotEmpty) {
       final notifier = ref.read(chatControllerProvider.notifier);
       unawaited(
-        notifier
-            .send(text)
-            .then((_) => notifier.maybeAutoContinueGroup()),
+        notifier.send(text).then((_) => notifier.maybeAutoContinueGroup()),
       );
     }
   }
@@ -190,7 +194,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                           top: -6,
                           right: -6,
                           child: IconButton(
-                            tooltip: '移除',
+                            tooltip: tr('移除'),
                             iconSize: 16,
                             visualDensity: VisualDensity.compact,
                             onPressed: () =>
@@ -214,14 +218,14 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _send(),
                       decoration: InputDecoration(
-                        hintText: _listening ? '松手发送，识别中…' : '输入消息…',
+                        hintText: _listening ? tr('松手发送，识别中…') : tr('输入消息…'),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   // 添加图片。
                   IconButton(
-                    tooltip: '添加图片',
+                    tooltip: tr('添加图片'),
                     onPressed: _pickImages,
                     icon: const Icon(Icons.image_outlined),
                   ),
@@ -232,7 +236,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                     onPointerUp: (_) => unawaited(_stopListening()),
                     onPointerCancel: (_) => unawaited(_stopListening()),
                     child: IconButton.filledTonal(
-                      tooltip: '按住说话',
+                      tooltip: tr('按住说话'),
                       onPressed: () {}, // 事件走 Listener。
                       icon: Icon(_listening ? Icons.mic : Icons.mic_none),
                       color: _listening
@@ -242,7 +246,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                   ),
                   const SizedBox(width: 4),
                   IconButton.filled(
-                    tooltip: isStreaming ? '生成中' : '发送',
+                    tooltip: isStreaming ? tr('生成中') : tr('发送'),
                     onPressed: isStreaming ? null : _send,
                     icon: const Icon(Icons.send),
                   ),

@@ -20,6 +20,8 @@ import '../features/characters/domain/character.dart';
 import '../features/pet/data/pet_model_repository.dart';
 import '../features/settings/data/api_profile_repository.dart';
 import '../features/settings/data/app_settings_repository.dart';
+import '../features/settings/domain/api_profile.dart';
+import '../features/settings/domain/user_profile.dart';
 import '../features/voice/application/tts_queue_service.dart';
 import '../features/voice/application/voice_orchestrator.dart';
 import '../features/voice/data/just_audio_player_backend.dart';
@@ -31,6 +33,7 @@ import '../features/voice/data/speech_to_text_asr_provider.dart';
 import '../features/voice/data/tts_profile_repository.dart';
 import '../features/voice/data/voice_profile_resolution.dart';
 import '../features/voice/domain/asr_provider.dart';
+import '../l10n/app_language.dart';
 import 'theme.dart' show ThemePalette, themePaletteOf;
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
@@ -71,6 +74,20 @@ final stickerRepositoryProvider = Provider<StickerRepository>(
 final appSettingsRepositoryProvider = Provider<AppSettingsRepository>(
   (ref) => AppSettingsRepository(ref.watch(appDatabaseProvider)),
 );
+
+/// App 语言（跟随系统 / 中文 / English），设置页切换后 invalidate。
+final appLanguageProvider = FutureProvider<AppLanguage>((ref) async {
+  return ref.watch(appSettingsRepositoryProvider).appLanguage();
+});
+
+/// 用户资料（昵称/头像）；设置页保存后 invalidate 即全局刷新。
+final userProfileProvider = FutureProvider<UserProfile>((ref) async {
+  final repo = ref.watch(appSettingsRepositoryProvider);
+  return UserProfile(
+    nickname: await repo.userNickname(),
+    avatarPath: await repo.userAvatarPath(),
+  );
+});
 
 /// 未归档会话流（updatedAt 倒序），会话列表页消费。
 ///
@@ -142,6 +159,26 @@ final asrProviderProvider = Provider<AsrProvider>((ref) {
       apiProfileGet: () async {
         final id = await ttsProfiles.asrApiProfileId();
         return resolveVoiceApiProfile(repo: apiProfiles, selectedId: id);
+      },
+      // 首选 Key 失效时按顺序换其他 MiMo 供应商（不含文本聊天供应商）。
+      apiProfileCandidatesGet: () async {
+        final all = await apiProfiles.getAll();
+        final selectedId = await ttsProfiles.asrApiProfileId();
+        final selected = selectedId.isEmpty
+            ? null
+            : await apiProfiles.getById(selectedId);
+        final result = <ApiProfile>[];
+        final seen = <String>{};
+        void add(ApiProfile? p) {
+          if (p == null || p.apiKey.trim().isEmpty || !isMiMoProfile(p)) return;
+          if (seen.add('${p.baseUrl}|${p.apiKey}')) result.add(p);
+        }
+
+        add(selected);
+        for (final p in all) {
+          add(p);
+        }
+        return result;
       },
     ),
     custom: MimoAsrProvider(

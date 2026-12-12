@@ -19,8 +19,9 @@ void main() {
 
   group('SillyTavernImporter', () {
     test('扁平 JSON 字段全部映射', () {
-      final draft =
-          importer.parse(Uint8List.fromList(utf8.encode(jsonEncode(sample))));
+      final draft = importer.parse(
+        Uint8List.fromList(utf8.encode(jsonEncode(sample))),
+      );
       expect(draft.name, '林小雨');
       expect(draft.description, contains('银发'));
       expect(draft.personality, contains('毒舌'));
@@ -36,8 +37,9 @@ void main() {
         ...sample,
         'alternate_greetings': ['第一次见面。', '雨天的天台。', 123, ''],
       };
-      final draft =
-          importer.parse(Uint8List.fromList(utf8.encode(jsonEncode(card))));
+      final draft = importer.parse(
+        Uint8List.fromList(utf8.encode(jsonEncode(card))),
+      );
       expect(draft.alternateGreetings, ['第一次见面。', '雨天的天台。']);
     });
 
@@ -60,12 +62,16 @@ void main() {
               'insertion_order': 1,
             },
             {'keys': <String>[], 'content': '没有关键词，应跳过'},
-            {'keys': ['空内容'], 'content': ''},
+            {
+              'keys': ['空内容'],
+              'content': '',
+            },
           ],
         },
       };
-      final draft =
-          importer.parse(Uint8List.fromList(utf8.encode(jsonEncode(card))));
+      final draft = importer.parse(
+        Uint8List.fromList(utf8.encode(jsonEncode(card))),
+      );
       expect(draft.loreDrafts, hasLength(2));
       expect(draft.loreDrafts.first.keys, ['天台', '屋顶']);
       expect(draft.loreDrafts.first.content, '天台上的风很大。');
@@ -81,8 +87,9 @@ void main() {
         'spec_version': '2.0',
         'data': sample,
       };
-      final draft =
-          importer.parse(Uint8List.fromList(utf8.encode(jsonEncode(card))));
+      final draft = importer.parse(
+        Uint8List.fromList(utf8.encode(jsonEncode(card))),
+      );
       expect(draft.name, '林小雨');
       expect(draft.firstMessage, contains('栏杆'));
       expect(draft.format, 'v2');
@@ -108,8 +115,9 @@ void main() {
           'future_field': {'x': 1},
         },
       };
-      final draft =
-          importer.parse(Uint8List.fromList(utf8.encode(jsonEncode(card))));
+      final draft = importer.parse(
+        Uint8List.fromList(utf8.encode(jsonEncode(card))),
+      );
 
       expect(draft.format, 'v2');
       expect(draft.profile.basic.nickname, '小雨');
@@ -124,10 +132,7 @@ void main() {
       expect(draft.extensions.unknownData['group_only_greetings'], ['群聊开场']);
       expect(draft.extensions.unknownData['future_field'], {'x': 1});
       expect(draft.preservedKeyCount, 3);
-      expect(
-        draft.warnings,
-        contains('角色卡自带的系统提示 / 历史后置指令已保存'),
-      );
+      expect(draft.warnings, contains('角色卡自带的系统提示 / 历史后置指令已保存'));
     });
 
     test('V3 识别 + 未识别根字段保留', () {
@@ -142,8 +147,9 @@ void main() {
         },
         'x_root': 'keep',
       };
-      final draft =
-          importer.parse(Uint8List.fromList(utf8.encode(jsonEncode(card))));
+      final draft = importer.parse(
+        Uint8List.fromList(utf8.encode(jsonEncode(card))),
+      );
       expect(draft.format, 'v3');
       expect(draft.extensions.unknownData['assets'], [
         {'type': 'icon', 'uri': 'ccdefault:'},
@@ -169,15 +175,17 @@ void main() {
           ],
         },
       };
-      final draft =
-          importer.parse(Uint8List.fromList(utf8.encode(jsonEncode(card))));
+      final draft = importer.parse(
+        Uint8List.fromList(utf8.encode(jsonEncode(card))),
+      );
       expect(draft.extensions.bookMeta['name'], '世界观');
       expect(draft.extensions.bookMeta['scan_depth'], 3);
       expect(draft.loreDrafts.single.position, 'after');
       expect(draft.loreDrafts.single.priority, 5);
 
-      final source =
-          jsonDecode(draft.loreDrafts.single.sourceJson) as Map<String, dynamic>;
+      final source = jsonDecode(
+        draft.loreDrafts.single.sourceJson,
+      ) as Map<String, dynamic>;
       expect(source['secondary_keys'], ['夜']);
       expect(source['extensions'], {'x': 1});
       expect(draft.warnings, contains('世界书 1 条待导入，默认禁用'));
@@ -201,8 +209,9 @@ void main() {
           },
         },
       };
-      final draft =
-          importer.parse(Uint8List.fromList(utf8.encode(jsonEncode(card))));
+      final draft = importer.parse(
+        Uint8List.fromList(utf8.encode(jsonEncode(card))),
+      );
       expect(draft.profile.basic.nickname, '新昵称');
       expect(draft.profile.creator.author, '旧作者');
       expect(draft.profile.appearance.hair, '银白长发');
@@ -213,21 +222,17 @@ void main() {
     test('tags 支持逗号分隔字符串', () {
       final draft = importer.parse(
         Uint8List.fromList(
-          utf8.encode(
-            jsonEncode({'name': '小雨', 'tags': '校园, 傲娇，日常'}),
-          ),
+          utf8.encode(jsonEncode({'name': '小雨', 'tags': '校园, 傲娇，日常'})),
         ),
       );
       expect(draft.profile.creator.tags, ['校园', '傲娇', '日常']);
     });
 
     test('未知 spec 按包装结构解析并给出提示', () {
-      final card = {
-        'spec': 'chara_card_v9',
-        'data': sample,
-      };
-      final draft =
-          importer.parse(Uint8List.fromList(utf8.encode(jsonEncode(card))));
+      final card = {'spec': 'chara_card_v9', 'data': sample};
+      final draft = importer.parse(
+        Uint8List.fromList(utf8.encode(jsonEncode(card))),
+      );
       expect(draft.format, 'v2');
       expect(draft.warnings.first, contains('未知 spec'));
     });
@@ -247,24 +252,30 @@ void main() {
     });
 
     test('非法 JSON 报 Parse 错', () {
-      expect(() => importer.parse(Uint8List.fromList(utf8.encode('{oops'))),
-          throwsA(isA<ParseException>()));
+      expect(
+        () => importer.parse(Uint8List.fromList(utf8.encode('{oops'))),
+        throwsA(isA<ParseException>()),
+      );
     });
 
     test('JSON 顶层非对象报 Parse 错', () {
-      expect(() => importer.parse(Uint8List.fromList(utf8.encode('[1,2]'))),
-          throwsA(isA<ParseException>()));
+      expect(
+        () => importer.parse(Uint8List.fromList(utf8.encode('[1,2]'))),
+        throwsA(isA<ParseException>()),
+      );
     });
 
     test('缺 name 字段兜底为未命名角色', () {
-      final draft = importer.parse(Uint8List.fromList(
-          utf8.encode(jsonEncode({'description': '只有描述'}))));
+      final draft = importer.parse(
+        Uint8List.fromList(utf8.encode(jsonEncode({'description': '只有描述'}))),
+      );
       expect(draft.name, '未命名角色');
     });
 
     test('字段两端空白被裁剪', () {
-      final draft = importer.parse(Uint8List.fromList(
-          utf8.encode(jsonEncode({'name': '  小雨  '}))));
+      final draft = importer.parse(
+        Uint8List.fromList(utf8.encode(jsonEncode({'name': '  小雨  '}))),
+      );
       expect(draft.name, '小雨');
     });
 
@@ -284,19 +295,24 @@ void main() {
     });
 
     test('first_mes 为数组、别名键、数字 name 等非标形态容错', () {
-      final draft = importer.parse(Uint8List.fromList(utf8.encode(jsonEncode({
-        'name': 1024,
-        'first_message': ['第一句', '第二句'],
-        'example_dialogue': ['u: hi', 'c: 哼'],
-      }))));
+      final draft = importer.parse(
+        Uint8List.fromList(
+          utf8.encode(
+            jsonEncode({
+              'name': 1024,
+              'first_message': ['第一句', '第二句'],
+              'example_dialogue': ['u: hi', 'c: 哼'],
+            }),
+          ),
+        ),
+      );
       expect(draft.name, '1024');
       expect(draft.firstMessage, '第一句\n第二句');
       expect(draft.exampleDialogue, 'u: hi\nc: 哼');
     });
 
     test('PNG 内嵌 JSON 带 UTF-8 BOM 仍可解析', () {
-      final b64 =
-          base64Encode(utf8.encode('﻿${jsonEncode(sample)}'));
+      final b64 = base64Encode(utf8.encode('﻿${jsonEncode(sample)}'));
       final png = _buildPng({'chara': b64});
       final draft = importer.parse(png);
       expect(draft.name, '林小雨');

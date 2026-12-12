@@ -1,6 +1,10 @@
 /// 桌宠页：模型列表、zip 导入、进入试衣间。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,10 +39,10 @@ class _PetPageState extends ConsumerState<PetPage> {
     final repo = ref.watch(petModelRepositoryProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('桌宠'),
+        title: const AppText('桌宠'),
         actions: [
           IconButton(
-            tooltip: '导入模型包（zip）',
+            tooltip: tr('导入模型包（zip）'),
             icon: const Icon(Icons.file_upload_outlined),
             onPressed: _importing ? null : () => _importZip(repo),
           ),
@@ -56,7 +60,7 @@ class _PetPageState extends ConsumerState<PetPage> {
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
-                child: Text(
+                child: AppText(
                   '还没有桌宠模型\n点右上角导入 Live2D 模型包（zip，需含 .moc3 与 model3.json）',
                   textAlign: TextAlign.center,
                 ),
@@ -73,21 +77,27 @@ class _PetPageState extends ConsumerState<PetPage> {
                     final m = models[index];
                     return ListTile(
                       leading: const CircleAvatar(
-                          child: Icon(Icons.pets_outlined)),
-                      title:
-                          Text(m.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Icon(Icons.pets_outlined),
+                      ),
+                      title: Text(
+                        m.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       subtitle: Text(
-                        '表情 ${m.expressions.length} · 动作组 ${m.motionGroups.length}',
+                        trArgs('表情 {e} · 动作组 {m}', {
+                          'e': '${m.expressions.length}',
+                          'm': '${m.motionGroups.length}',
+                        }),
                       ),
                       trailing: IconButton(
-                        tooltip: '删除',
+                        tooltip: tr('删除'),
                         icon: const Icon(Icons.delete_outline),
                         onPressed: () => _confirmDelete(repo, m),
                       ),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) =>
-                              PetPreviewPage(model: m, repo: repo),
+                          builder: (_) => PetPreviewPage(model: m, repo: repo),
                         ),
                       ),
                     );
@@ -97,7 +107,7 @@ class _PetPageState extends ConsumerState<PetPage> {
               const Divider(height: 1),
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text(
+                child: AppText(
                   'Live2D 模型相关内容由 Live2D Cubism SDK 渲染 · Powered by Live2D',
                   style: TextStyle(fontSize: 11, color: Colors.grey),
                   textAlign: TextAlign.center,
@@ -124,33 +134,37 @@ class _PetPageState extends ConsumerState<PetPage> {
       await repo.seedDefaultMappings();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已导入桌宠「${model.name}」')),
+          SnackBar(
+            content: Text(trArgs('已导入桌宠「{name}」', {'name': model.name})),
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('导入失败：$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(trArgs('导入失败：{error}', {'error': '$e'}))),
+        );
       }
     } finally {
       if (mounted) setState(() => _importing = false);
     }
   }
 
-  Future<void> _confirmDelete(
-      PetModelRepository repo, PetModel model) async {
+  Future<void> _confirmDelete(PetModelRepository repo, PetModel model) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('删除桌宠'),
-        content: Text('确定删除「${model.name}」及其模型文件？'),
+        title: const AppText('删除桌宠'),
+        content: Text(trArgs('确定删除「{name}」及其模型文件？', {'name': model.name})),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消')),
+            onPressed: () => Navigator.pop(context, false),
+            child: const AppText('取消'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('删除')),
+            onPressed: () => Navigator.pop(context, true),
+            child: const AppText('删除'),
+          ),
         ],
       ),
     );

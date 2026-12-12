@@ -55,16 +55,19 @@ void main() {
         'motions/idle_0.motion3.json': '{}',
       });
 
-      final model = await PetModelImporter()
-          .importZip(zip, baseDir: tempDir.path);
+      final model = await PetModelImporter().importZip(
+        zip,
+        baseDir: tempDir.path,
+      );
 
       expect(model.name, 'Test');
       expect(model.expressions, ['f01', 'f02']);
       expect(model.motionGroups, {'Idle': 2, 'TapBody': 1});
       expect(File(model.entryJsonPath).existsSync(), isTrue);
       expect(
-          File('${model.dirPath}/motions/idle_0.motion3.json').existsSync(),
-          isTrue);
+        File('${model.dirPath}/motions/idle_0.motion3.json').existsSync(),
+        isTrue,
+      );
     });
 
     test('子目录里的 model3.json 也能找到（取最浅路径）', () async {
@@ -73,16 +76,16 @@ void main() {
         'Pack/Hero.moc3': 'x',
         '__MACOSX/junk': 'ignore',
       });
-      final model =
-          await PetModelImporter().importZip(zip, baseDir: tempDir.path);
+      final model = await PetModelImporter().importZip(
+        zip,
+        baseDir: tempDir.path,
+      );
       expect(model.entryJsonPath, endsWith('Pack/Hero.model3.json'));
       expect(model.name, 'Hero');
     });
 
     test('zip-slip 路径逃逸被拒绝', () async {
-      final zip = _buildZip({
-        '../evil.model3.json': _model3Json,
-      });
+      final zip = _buildZip({'../evil.model3.json': _model3Json});
       expect(
         () => PetModelImporter().importZip(zip, baseDir: tempDir.path),
         throwsA(isA<ParseException>()),
@@ -98,9 +101,7 @@ void main() {
     });
 
     test('model3.json 缺 Moc 报 Parse 错', () async {
-      final zip = _buildZip({
-        'Bad.model3.json': '{"FileReferences": {}}',
-      });
+      final zip = _buildZip({'Bad.model3.json': '{"FileReferences": {}}'});
       expect(
         () => PetModelImporter().importZip(zip, baseDir: tempDir.path),
         throwsA(isA<ParseException>()),
@@ -113,8 +114,10 @@ void main() {
         '"File": "motions/idle_0.motion3.json", "Sound": "../missing/x.mp3"',
       );
       final zip = _buildZip({'Test.model3.json': withSound, 'Test.moc3': 'x'});
-      final model =
-          await PetModelImporter().importZip(zip, baseDir: tempDir.path);
+      final model = await PetModelImporter().importZip(
+        zip,
+        baseDir: tempDir.path,
+      );
       final rewritten = File(model.entryJsonPath).readAsStringSync();
       expect(rewritten.contains('Sound'), isFalse);
       expect(rewritten.contains('idle_0'), isTrue); // 其他键不受影响

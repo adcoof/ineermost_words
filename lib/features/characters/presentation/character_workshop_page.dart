@@ -4,6 +4,10 @@
 /// 草稿只在内存里，退出页面即丢弃。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -65,7 +69,7 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
   Future<void> _generate() async {
     final text = _instruction.text.trim();
     if (text.isEmpty) {
-      _toast('先写下想要的角色设定');
+      _toast(tr('先写下想要的角色设定'));
       return;
     }
     if (_busy) return;
@@ -93,7 +97,7 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
       turn.error = e.message;
       if (mounted) setState(() => _turns.add(turn));
     } catch (e) {
-      turn.error = '生成失败：$e';
+      turn.error = trArgs('生成失败：{e}', {'e': '$e'});
       if (mounted) setState(() => _turns.add(turn));
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -108,7 +112,7 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
         ? patch.changes.map((c) => c.field).toSet()
         : Set<String>.from(_selected);
     if (fields.isEmpty) {
-      _toast('至少选择一个字段');
+      _toast(tr('至少选择一个字段'));
       return;
     }
     _undo.add(_draft);
@@ -132,7 +136,7 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
       _pendingTurn = null;
       _selected = {};
     });
-    _toast('已应用 ${fields.length} 个字段，点右上角「保存」才会写入角色卡');
+    _toast(trArgs('已应用 {n} 个字段，点右上角「保存」才会写入角色卡', {'n': '${fields.length}'}));
   }
 
   void _discard() {
@@ -151,13 +155,13 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
       _draft = _undo.removeLast();
       _pendingTurn = null;
     });
-    _toast('已撤销上一次应用');
+    _toast(tr('已撤销上一次应用'));
   }
 
   Future<void> _save() async {
     final name = _draft.name.trim();
     if (name.isEmpty) {
-      _toast('角色名不能为空');
+      _toast(tr('角色名不能为空'));
       return;
     }
     if (_busy) return;
@@ -167,7 +171,7 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (e) {
-      _toast('保存失败：$e');
+      _toast(trArgs('保存失败：{e}', {'e': '$e'}));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -183,15 +187,18 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('AI 角色工坊'),
+        title: const AppText('AI 角色工坊'),
         actions: [
           if (_undo.isNotEmpty)
             IconButton(
-              tooltip: '撤销上一次应用',
+              tooltip: tr('撤销上一次应用'),
               onPressed: _undoLast,
               icon: const Icon(Icons.undo),
             ),
-          TextButton(onPressed: _busy ? null : _save, child: const Text('保存')),
+          TextButton(
+            onPressed: _busy ? null : _save,
+            child: const AppText('保存'),
+          ),
         ],
       ),
       body: Column(
@@ -205,7 +212,7 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
                 if (_turns.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Text(
+                    child: AppText(
                       '用一句话描述想要的角色，例如：\n「一个嘴硬心软的银发大小姐，天台场景，开场白短一点」',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
@@ -246,8 +253,8 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
                       maxLines: 4,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _generate(),
-                      decoration: const InputDecoration(
-                        hintText: '描述想要的角色，或下一轮修改要求…',
+                      decoration: InputDecoration(
+                        hintText: tr('描述想要的角色，或下一轮修改要求…'),
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
@@ -256,7 +263,7 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
                   const SizedBox(width: 8),
                   IconButton.filled(
                     onPressed: _busy ? null : _generate,
-                    tooltip: '生成提案',
+                    tooltip: tr('生成提案'),
                     icon: _busy
                         ? const SizedBox(
                             width: 18,
@@ -275,15 +282,23 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
   }
 }
 
-class _DraftCard extends StatelessWidget {
+class _DraftCard extends StatefulWidget {
   final Character draft;
   final bool isNew;
 
   const _DraftCard({required this.draft, required this.isNew});
 
   @override
+  State<_DraftCard> createState() => _DraftCardState();
+}
+
+class _DraftCardState extends State<_DraftCard> {
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fields = _fields(widget.draft);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -294,38 +309,80 @@ class _DraftCard extends StatelessWidget {
               children: [
                 Icon(Icons.edit_note, color: theme.colorScheme.primary),
                 const SizedBox(width: 8),
-                Text(isNew ? '新角色草稿（未保存）' : '当前草稿',
-                    style: theme.textTheme.titleMedium),
+                Text(
+                  widget.isNew ? tr('新角色草稿（未保存）') : tr('当前草稿'),
+                  style: theme.textTheme.titleMedium,
+                ),
               ],
             ),
             const SizedBox(height: 8),
             Text(
-              draft.name.trim().isEmpty ? '（还没有名字）' : draft.name,
+              widget.draft.name.trim().isEmpty
+                  ? tr('（还没有名字）')
+                  : widget.draft.name,
               style: theme.textTheme.titleLarge,
             ),
             const SizedBox(height: 4),
             Text(
-              _summary(draft),
+              _summary(widget.draft),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
+            if (fields.isNotEmpty) ...[
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                  icon: Icon(
+                    _expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 18,
+                  ),
+                  label: Text(_expanded ? tr('收起完整内容') : tr('查看完整内容')),
+                ),
+              ),
+              if (_expanded)
+                for (final (label, value) in fields) ...[
+                  const Divider(height: 16),
+                  Text(tr(label), style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 2),
+                  Text(value, style: theme.textTheme.bodyMedium),
+                ],
+            ],
           ],
         ),
       ),
     );
   }
 
+  /// 草稿里非空字段（顺序与编辑页一致），用于展开查看完整内容。
+  List<(String, String)> _fields(Character c) => [
+    if (c.name.trim().isNotEmpty) ('名字', c.name.trim()),
+    if (c.description.trim().isNotEmpty) ('描述', c.description.trim()),
+    if (c.personality.trim().isNotEmpty) ('性格', c.personality.trim()),
+    if (c.scenario.trim().isNotEmpty) ('场景', c.scenario.trim()),
+    if (c.firstMessage.trim().isNotEmpty) ('开场白', c.firstMessage.trim()),
+    if (c.exampleDialogue.trim().isNotEmpty) ('对话示例', c.exampleDialogue.trim()),
+  ];
+
   static String _summary(Character c) {
     final parts = <String>[];
-    if (c.description.trim().isNotEmpty) parts.add('描述 ${c.description.runes.length} 字');
-    if (c.personality.trim().isNotEmpty) parts.add('性格 ${c.personality.runes.length} 字');
-    if (c.scenario.trim().isNotEmpty) parts.add('场景 ${c.scenario.runes.length} 字');
-    if (c.firstMessage.trim().isNotEmpty) parts.add('开场白 ${c.firstMessage.runes.length} 字');
-    if (c.exampleDialogue.trim().isNotEmpty) {
-      parts.add('示例 ${c.exampleDialogue.runes.length} 字');
+    if (c.description.trim().isNotEmpty) {
+      parts.add(trArgs('描述 {n} 字', {'n': '${c.description.runes.length}'}));
     }
-    return parts.isEmpty ? '还没有内容，先描述一句需求。' : parts.join(' · ');
+    if (c.personality.trim().isNotEmpty) {
+      parts.add(trArgs('性格 {n} 字', {'n': '${c.personality.runes.length}'}));
+    }
+    if (c.scenario.trim().isNotEmpty) {
+      parts.add(trArgs('场景 {n} 字', {'n': '${c.scenario.runes.length}'}));
+    }
+    if (c.firstMessage.trim().isNotEmpty) {
+      parts.add(trArgs('开场白 {n} 字', {'n': '${c.firstMessage.runes.length}'}));
+    }
+    if (c.exampleDialogue.trim().isNotEmpty) {
+      parts.add(trArgs('示例 {n} 字', {'n': '${c.exampleDialogue.runes.length}'}));
+    }
+    return parts.isEmpty ? tr('还没有内容，先描述一句需求。') : parts.join(' · ');
   }
 }
 
@@ -344,29 +401,40 @@ class _TurnCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('你：${turn.instruction}', style: theme.textTheme.bodyMedium),
+            Text(
+              trArgs('你：{text}', {'text': turn.instruction}),
+              style: theme.textTheme.bodyMedium,
+            ),
             if (turn.error != null) ...[
               const SizedBox(height: 6),
-              Text(turn.error!,
-                  style: TextStyle(color: theme.colorScheme.error)),
+              Text(
+                turn.error!,
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
             ],
             if (turn.patch != null) ...[
               const SizedBox(height: 6),
-              Text('助手：${turn.patch!.justification}',
-                  style: theme.textTheme.bodyMedium),
+              Text(
+                trArgs('助手：{text}', {'text': turn.patch!.justification}),
+                style: theme.textTheme.bodyMedium,
+              ),
               if (turn.applied.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(
-                  '已应用：${turn.applied.map(_label).join('、')}',
+                  trArgs('已应用：{fields}', {
+                    'fields': turn.applied.map(_label).join(tr('、')),
+                  }),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.primary,
                   ),
                 ),
               ] else if (turn.discarded)
-                Text('已放弃本次提案',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    )),
+                AppText(
+                  '已放弃本次提案',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
             ],
           ],
         ),
@@ -406,10 +474,12 @@ class _PatchCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.difference_outlined,
-                    color: theme.colorScheme.onSecondaryContainer),
+                Icon(
+                  Icons.difference_outlined,
+                  color: theme.colorScheme.onSecondaryContainer,
+                ),
                 const SizedBox(width: 8),
-                Text('本次提案', style: theme.textTheme.titleMedium),
+                AppText('本次提案', style: theme.textTheme.titleMedium),
               ],
             ),
             const SizedBox(height: 4),
@@ -428,9 +498,15 @@ class _PatchCard extends StatelessWidget {
               runSpacing: 4,
               alignment: WrapAlignment.end,
               children: [
-                TextButton(onPressed: onDiscard, child: const Text('放弃')),
-                OutlinedButton(onPressed: onApply, child: const Text('应用选中')),
-                FilledButton(onPressed: onApplyAll, child: const Text('全部应用')),
+                TextButton(onPressed: onDiscard, child: const AppText('放弃')),
+                OutlinedButton(
+                  onPressed: onApply,
+                  child: const AppText('应用选中'),
+                ),
+                FilledButton(
+                  onPressed: onApplyAll,
+                  child: const AppText('全部应用'),
+                ),
               ],
             ),
           ],
@@ -468,7 +544,7 @@ class _ChangeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final oldText = oldValue.trim().isEmpty ? '（空）' : oldValue;
+    final oldText = oldValue.trim().isEmpty ? tr('（空）') : oldValue;
     return InkWell(
       onTap: onChanged,
       borderRadius: BorderRadius.circular(8),
@@ -482,20 +558,23 @@ class _ChangeTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(_label(change.field),
-                      style: theme.textTheme.titleSmall),
+                  Text(_label(change.field), style: theme.textTheme.titleSmall),
                   const SizedBox(height: 2),
-                  Text('原文：$oldText',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      )),
+                  Text(
+                    trArgs('原文：{text}', {'text': oldText}),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                   const SizedBox(height: 2),
-                  Text('建议：${change.value}',
-                      maxLines: 4,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium),
+                  // 不截断：AI 改写后的正文必须完整可见，卡片本身在
+                  // ListView 里，长内容由页面滚动承载。
+                  Text(
+                    trArgs('建议：{text}', {'text': change.value}),
+                    style: theme.textTheme.bodyMedium,
+                  ),
                 ],
               ),
             ),
@@ -506,12 +585,12 @@ class _ChangeTile extends StatelessWidget {
   }
 }
 
-String _label(String field) => switch (field) {
-      'name' => '名字',
-      'description' => '描述',
-      'personality' => '性格',
-      'scenario' => '场景',
-      'firstMessage' => '开场白',
-      'exampleDialogue' => '对话示例',
-      _ => field,
-    };
+String _label(String field) => tr(switch (field) {
+  'name' => '名字',
+  'description' => '描述',
+  'personality' => '性格',
+  'scenario' => '场景',
+  'firstMessage' => '开场白',
+  'exampleDialogue' => '对话示例',
+  _ => field,
+});

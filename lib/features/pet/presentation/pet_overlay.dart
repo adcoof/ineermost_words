@@ -37,8 +37,9 @@ class _PetOverlayState extends ConsumerState<PetOverlay> {
       petModelId: widget.model.id,
     );
     // 订阅聊天情绪流（控制器为全局单例，事件即发即收）。
-    _orchestrator!
-        .bindEmotionStream(ref.read(chatControllerProvider.notifier).emotionEvents);
+    _orchestrator!.bindEmotionStream(
+      ref.read(chatControllerProvider.notifier).emotionEvents,
+    );
     // 订阅 TTS 口型值 → Live2D 嘴型。
     _lipSub = ref.read(voiceOrchestratorProvider).lipValues.listen((v) {
       _controller.setLipSync(v);

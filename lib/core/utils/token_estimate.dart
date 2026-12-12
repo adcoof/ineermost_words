@@ -30,8 +30,13 @@ String truncateToTokens(String text, int maxTokens) {
     if (next > maxTokens) break;
     cost = next;
     end++;
-    if (r == 0x0A || r == 0x3002 || r == 0xFF01 || r == 0xFF1F ||
-        r == 0x21 || r == 0x3F || r == 0x2E) {
+    if (r == 0x0A ||
+        r == 0x3002 ||
+        r == 0xFF01 ||
+        r == 0xFF1F ||
+        r == 0x21 ||
+        r == 0x3F ||
+        r == 0x2E) {
       lastBreak = end;
     }
   }

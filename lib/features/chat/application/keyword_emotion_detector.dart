@@ -18,25 +18,34 @@ class KeywordEmotionDetector {
   /// 情绪 tag → 触发词（中英混合，扫描时统一小写）。
   static const Map<String, List<String>> keywords = {
     'angry': [
-      '生气', '愤怒', '气呼呼', '恼火', '火大', '发怒', '气死', '气炸',
-      'furious', 'so mad', 'angry',
+      '生气',
+      '愤怒',
+      '气呼呼',
+      '恼火',
+      '火大',
+      '发怒',
+      '气死',
+      '气炸',
+      'furious',
+      'so mad',
+      'angry',
     ],
     'happy': [
-      '开心', '高兴', '快乐', '笑嘻嘻', '嘻嘻', '哈哈', '太好了', '喜悦',
-      'happy', 'glad', 'so cute',
+      '开心',
+      '高兴',
+      '快乐',
+      '笑嘻嘻',
+      '嘻嘻',
+      '哈哈',
+      '太好了',
+      '喜悦',
+      'happy',
+      'glad',
+      'so cute',
     ],
-    'sad': [
-      '难过', '伤心', '呜呜', '泪水', '悲伤', '哭了', '眼眶红',
-      'sad', 'tears',
-    ],
-    'shy': [
-      '害羞', '脸红', '不好意思', '难为情', '羞涩',
-      'blush', 'shy',
-    ],
-    'surprised': [
-      '惊讶', '吃惊', '吓到', '没想到', '居然',
-      'surprised', 'startled',
-    ],
+    'sad': ['难过', '伤心', '呜呜', '泪水', '悲伤', '哭了', '眼眶红', 'sad', 'tears'],
+    'shy': ['害羞', '脸红', '不好意思', '难为情', '羞涩', 'blush', 'shy'],
+    'surprised': ['惊讶', '吃惊', '吓到', '没想到', '居然', 'surprised', 'startled'],
   };
 
   static final RegExp _asciiWordRe = RegExp(r'^[a-z ]+$');

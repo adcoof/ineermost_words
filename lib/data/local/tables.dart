@@ -42,8 +42,7 @@ class Conversations extends Table {
       boolean().withDefault(const Constant(true))();
 
   /// 群聊：角色之间自动拌嘴的额外轮数（v19，0–3）。
-  IntColumn get groupBanterRounds =>
-      integer().withDefault(const Constant(2))();
+  IntColumn get groupBanterRounds => integer().withDefault(const Constant(2))();
 
   @override
   Set<Column<Object>> get primaryKey => {id};

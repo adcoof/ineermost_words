@@ -6,6 +6,8 @@ library;
 
 import 'dart:convert';
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
 import '../../chat/data/chat_api_client.dart';
 import '../../settings/data/api_profile_repository.dart';
 import '../domain/character.dart';
@@ -90,32 +92,26 @@ class CharacterAssistantService {
   final ChatApiClient api;
   final ApiProfileRepository profiles;
 
-  const CharacterAssistantService({
-    required this.api,
-    required this.profiles,
-  });
+  const CharacterAssistantService({required this.api, required this.profiles});
 
   Future<String> rewriteField(CharacterFieldRewriteRequest request) async {
     final field = request.field;
     if (!kCharacterEditableFields.contains(field)) {
-      throw const CharacterAssistantException('不支持修改这个字段');
+      throw CharacterAssistantException(tr('不支持修改这个字段'));
     }
     final instruction = request.instruction.trim();
     if (instruction.isEmpty) {
-      throw const CharacterAssistantException('请先写下想怎么改');
+      throw CharacterAssistantException(tr('请先写下想怎么改'));
     }
 
     final profile = await profiles.getDefault();
     if (profile == null || profile.apiKey.trim().isEmpty) {
-      throw const CharacterAssistantException('请先在设置中添加 API 供应商配置');
+      throw CharacterAssistantException(tr('请先在设置中添加 API 供应商配置'));
     }
 
     final messages = [
       ApiMessage(role: 'system', content: _systemPrompt(field)),
-      ApiMessage(
-        role: 'user',
-        content: _userPrompt(request, field),
-      ),
+      ApiMessage(role: 'user', content: _userPrompt(request, field)),
     ];
 
     final buffer = StringBuffer();
@@ -131,7 +127,7 @@ class CharacterAssistantService {
 
     final raw = buffer.toString().trim();
     if (raw.isEmpty) {
-      throw const CharacterAssistantException('模型没有返回内容，请重试');
+      throw CharacterAssistantException(tr('模型没有返回内容，请重试'));
     }
     final value = _parseValue(raw);
     _validateValue(field, value);
@@ -142,12 +138,12 @@ class CharacterAssistantService {
   Future<CharacterPatch> revise(CharacterPatchRequest request) async {
     final instruction = request.instruction.trim();
     if (instruction.isEmpty) {
-      throw const CharacterAssistantException('请先写下想要的角色设定');
+      throw CharacterAssistantException(tr('请先写下想要的角色设定'));
     }
 
     final profile = await profiles.getDefault();
     if (profile == null || profile.apiKey.trim().isEmpty) {
-      throw const CharacterAssistantException('请先在设置中添加 API 供应商配置');
+      throw CharacterAssistantException(tr('请先在设置中添加 API 供应商配置'));
     }
 
     final messages = [
@@ -168,7 +164,7 @@ class CharacterAssistantService {
 
     final raw = buffer.toString().trim();
     if (raw.isEmpty) {
-      throw const CharacterAssistantException('模型没有返回内容，请重试');
+      throw CharacterAssistantException(tr('模型没有返回内容，请重试'));
     }
     return _parsePatch(raw);
   }
@@ -212,7 +208,8 @@ ${kCharacterEditableFields.map((f) => '- $f：${_fieldGuide(f)}').join('\n')}
       ..writeln('【用户要求】${req.instruction.trim()}')
       ..writeln()
       ..writeln(
-          '请只返回 {"justification":"...","changes":[{"field":"...","value":"..."}]}。');
+        '请只返回 {"justification":"...","changes":[{"field":"...","value":"..."}]}。',
+      );
     return buffer.toString();
   }
 
@@ -228,39 +225,43 @@ ${kCharacterEditableFields.map((f) => '- $f：${_fieldGuide(f)}').join('\n')}
     final start = text.indexOf('{');
     final end = text.lastIndexOf('}');
     if (start < 0 || end <= start) {
-      throw const CharacterAssistantException('模型返回的格式不对，请重试');
+      throw CharacterAssistantException(tr('模型返回的格式不对，请重试'));
     }
     final Object? decoded;
     try {
       decoded = jsonDecode(text.substring(start, end + 1));
     } catch (_) {
-      throw const CharacterAssistantException('模型返回的 JSON 无法解析，请重试');
+      throw CharacterAssistantException(tr('模型返回的 JSON 无法解析，请重试'));
     }
     if (decoded is! Map) {
-      throw const CharacterAssistantException('模型没有返回有效提案，请重试');
+      throw CharacterAssistantException(tr('模型没有返回有效提案，请重试'));
     }
     final justification = (decoded['justification'] as String?)?.trim() ?? '';
     if (justification.isEmpty) {
-      throw const CharacterAssistantException('模型没有给出修改理由，请重试');
+      throw CharacterAssistantException(tr('模型没有给出修改理由，请重试'));
     }
     final rawChanges = decoded['changes'];
     if (rawChanges is! List || rawChanges.isEmpty) {
-      throw const CharacterAssistantException('模型没有给出字段改动，请重试');
+      throw CharacterAssistantException(tr('模型没有给出字段改动，请重试'));
     }
 
     final seen = <String>{};
     final changes = <CharacterFieldChange>[];
     for (final item in rawChanges) {
       if (item is! Map) {
-        throw const CharacterAssistantException('模型返回的字段改动格式不对');
+        throw CharacterAssistantException(tr('模型返回的字段改动格式不对'));
       }
       final field = (item['field'] as String?)?.trim() ?? '';
       final value = (item['value'] as String?)?.trim() ?? '';
       if (!kCharacterEditableFields.contains(field)) {
-        throw CharacterAssistantException('模型想修改不支持的字段：$field');
+        throw CharacterAssistantException(
+          trArgs('模型想修改不支持的字段：{field}', {'field': field}),
+        );
       }
       if (!seen.add(field)) {
-        throw CharacterAssistantException('模型重复修改了字段：$field');
+        throw CharacterAssistantException(
+          trArgs('模型重复修改了字段：{field}', {'field': field}),
+        );
       }
       _validateValue(field, value);
       changes.add(CharacterFieldChange(field: field, value: value));
@@ -340,35 +341,37 @@ ${_fieldGuide(field)}
     final start = text.indexOf('{');
     final end = text.lastIndexOf('}');
     if (start < 0 || end <= start) {
-      throw const CharacterAssistantException('模型返回的格式不对，请重试');
+      throw CharacterAssistantException(tr('模型返回的格式不对，请重试'));
     }
     final Object? decoded;
     try {
       decoded = jsonDecode(text.substring(start, end + 1));
     } catch (_) {
-      throw const CharacterAssistantException('模型返回的 JSON 无法解析，请重试');
+      throw CharacterAssistantException(tr('模型返回的 JSON 无法解析，请重试'));
     }
     if (decoded is! Map || decoded['value'] is! String) {
-      throw const CharacterAssistantException('模型没有返回改写内容，请重试');
+      throw CharacterAssistantException(tr('模型没有返回改写内容，请重试'));
     }
     return (decoded['value'] as String).trim();
   }
 
   static void _validateValue(String field, String value) {
     if (value.isEmpty) {
-      throw const CharacterAssistantException('模型返回了空内容，请重试');
+      throw CharacterAssistantException(tr('模型返回了空内容，请重试'));
     }
     final max = kCharacterFieldMaxChars[field] ?? 4000;
     if (value.runes.length > max) {
-      throw CharacterAssistantException('改写结果超过 $max 字，请换个说法再试');
+      throw CharacterAssistantException(
+        trArgs('改写结果超过 {max} 字，请换个说法再试', {'max': '$max'}),
+      );
     }
     if (field == 'name' && value.contains(RegExp(r'[\r\n]'))) {
-      throw const CharacterAssistantException('名字必须是单行短名称');
+      throw CharacterAssistantException(tr('名字必须是单行短名称'));
     }
     const forbidden = ['{{system}}', '<|', '[INST]', '<<SYS>>'];
     final lower = value.toLowerCase();
     if (forbidden.any((t) => lower.contains(t.toLowerCase()))) {
-      throw const CharacterAssistantException('改写结果包含不允许的控制标记');
+      throw CharacterAssistantException(tr('改写结果包含不允许的控制标记'));
     }
   }
 }

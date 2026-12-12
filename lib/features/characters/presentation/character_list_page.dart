@@ -1,6 +1,10 @@
 /// 角色列表页：手动新建、ST 卡导入、开始对话。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,10 +33,10 @@ class _CharacterListPageState extends ConsumerState<CharacterListPage> {
     final repo = ref.watch(characterRepositoryProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('角色工坊'),
+        title: const AppText('角色工坊'),
         actions: [
           IconButton(
-            tooltip: '导入角色卡（PNG/JSON）',
+            tooltip: tr('导入角色卡（PNG/JSON）'),
             icon: const Icon(Icons.file_upload_outlined),
             onPressed: () => _importCard(context, ref),
           ),
@@ -53,7 +57,7 @@ class _CharacterListPageState extends ConsumerState<CharacterListPage> {
               const SizedBox(height: 16),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
+                child: AppText(
                   '我的角色',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
@@ -62,7 +66,7 @@ class _CharacterListPageState extends ConsumerState<CharacterListPage> {
               if (characters.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(32),
-                  child: Text(
+                  child: AppText(
                     '还没有角色\n点右上角导入 SillyTavern 角色卡，或从上面的 AI 创作开始',
                     textAlign: TextAlign.center,
                   ),
@@ -79,12 +83,10 @@ class _CharacterListPageState extends ConsumerState<CharacterListPage> {
       floatingActionButton: FloatingActionButton.extended(
         // 与会话页 FAB 同屏（IndexedStack），需不同 heroTag 防 Hero 撞车。
         heroTag: 'fab-characters',
-        onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute(
-              builder: (_) => const CharacterEditPage()),
-        ),
+        onPressed: () => Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => const CharacterEditPage())),
         icon: const Icon(Icons.add),
-        label: const Text('新建角色'),
+        label: const AppText('新建角色'),
       ),
     );
   }
@@ -114,9 +116,9 @@ class _CharacterListPageState extends ConsumerState<CharacterListPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('AI 创作角色', style: theme.textTheme.titleMedium),
+                    AppText('AI 创作角色', style: theme.textTheme.titleMedium),
                     const SizedBox(height: 2),
-                    Text(
+                    AppText(
                       '从一句话生成完整角色草稿，再逐字段调整',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
@@ -140,14 +142,10 @@ class _CharacterListPageState extends ConsumerState<CharacterListPage> {
   ) {
     return ListTile(
       leading: CharacterAvatar(avatarPath: character.avatarPath),
-      title: Text(
-        character.name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      subtitle: Text(character.sourceLabel, maxLines: 1),
+      title: Text(character.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(tr(character.sourceLabel), maxLines: 1),
       trailing: IconButton(
-        tooltip: '与 TA 对话',
+        tooltip: tr('与 TA 对话'),
         icon: const Icon(Icons.chat_bubble_outline),
         onPressed: () => _startChat(context, ref, character),
       ),
@@ -185,23 +183,28 @@ class _CharacterListPageState extends ConsumerState<CharacterListPage> {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('导入失败：$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(trArgs('导入失败：{error}', {'error': '$e'}))),
+        );
       }
     }
   }
 
   /// 与角色开一场新会话：绑定角色 + 插入开场白 + 进入聊天页。
   Future<void> _startChat(
-      BuildContext context, WidgetRef ref, Character character) async {
+    BuildContext context,
+    WidgetRef ref,
+    Character character,
+  ) async {
     if (_startingChat) return; // 防双击产生重复会话。
     _startingChat = true;
     try {
       await startChatWithCharacter(context, ref, character);
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('创建会话失败：$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(trArgs('创建会话失败：{error}', {'error': '$e'}))),
+        );
       }
     } finally {
       _startingChat = false;
@@ -233,7 +236,7 @@ class _ImportResultSheet extends StatelessWidget {
                   color: theme.colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
-                Text('导入完成', style: theme.textTheme.titleMedium),
+                AppText('导入完成', style: theme.textTheme.titleMedium),
                 const Spacer(),
                 Text(
                   'ST ${result.formatLabel}',
@@ -247,20 +250,20 @@ class _ImportResultSheet extends StatelessWidget {
             _infoRow(
               context,
               Icons.menu_book_outlined,
-              '世界书',
+              tr('世界书'),
               result.loreCount == 0
-                  ? '无'
-                  : '${result.loreCount} 条（默认禁用）',
+                  ? tr('无')
+                  : trArgs('{n} 条（默认禁用）', {'n': '${result.loreCount}'}),
             ),
             _infoRow(
               context,
               Icons.inventory_2_outlined,
-              '保留第三方/未识别字段',
-              '${result.preservedKeyCount} 个',
+              tr('保留第三方/未识别字段'),
+              trArgs('{n} 个', {'n': '${result.preservedKeyCount}'}),
             ),
             if (result.warnings.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Text('提示', style: theme.textTheme.labelLarge),
+              AppText('提示', style: theme.textTheme.labelLarge),
               const SizedBox(height: 4),
               for (final warning in result.warnings)
                 Padding(
@@ -277,14 +280,14 @@ class _ImportResultSheet extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () => Navigator.pop(context, false),
-                    child: const Text('完成'),
+                    child: const AppText('完成'),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: FilledButton(
                     onPressed: () => Navigator.pop(context, true),
-                    child: const Text('查看角色'),
+                    child: const AppText('查看角色'),
                   ),
                 ),
               ],

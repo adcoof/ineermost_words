@@ -13,8 +13,7 @@ void main() {
     });
 
     test('昨天', () {
-      expect(
-          timeAnchorLabel(now, DateTime(2026, 10, 30, 21, 35)), '昨天 21:35');
+      expect(timeAnchorLabel(now, DateTime(2026, 10, 30, 21, 35)), '昨天 21:35');
     });
 
     test('2~6 天前', () {
@@ -23,13 +22,18 @@ void main() {
     });
 
     test('跨月同年：M月d日', () {
-      expect(timeAnchorLabel(now, DateTime(2026, 10, 24, 8, 0)), '10月24日 08:00');
+      expect(
+        timeAnchorLabel(now, DateTime(2026, 10, 24, 8, 0)),
+        '10月24日 08:00',
+      );
       expect(timeAnchorLabel(now, DateTime(2026, 1, 2, 8, 0)), '1月2日 08:00');
     });
 
     test('跨年：带年份', () {
       expect(
-          timeAnchorLabel(now, DateTime(2025, 12, 3, 9, 0)), '2025年12月3日 09:00');
+        timeAnchorLabel(now, DateTime(2025, 12, 3, 9, 0)),
+        '2025年12月3日 09:00',
+      );
     });
 
     test('未来时间戳（时钟偏差）按今天处理', () {
@@ -43,8 +47,10 @@ void main() {
     });
 
     test('单位数补零', () {
-      expect(formatCurrentTime(DateTime(2026, 1, 2, 9, 5)),
-          '2026-01-02 09:05（星期五）');
+      expect(
+        formatCurrentTime(DateTime(2026, 1, 2, 9, 5)),
+        '2026-01-02 09:05（星期五）',
+      );
     });
   });
 }

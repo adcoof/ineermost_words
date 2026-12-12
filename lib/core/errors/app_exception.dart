@@ -15,7 +15,8 @@ sealed class AppException implements Exception {
   const AppException(this.message, [this.cause]);
 
   @override
-  String toString() => '$runtimeType: $message${cause == null ? '' : ' ($cause)'}';
+  String toString() =>
+      '$runtimeType: $message${cause == null ? '' : ' ($cause)'}';
 }
 
 /// 网络不可达：超时、DNS 失败、连接被拒。

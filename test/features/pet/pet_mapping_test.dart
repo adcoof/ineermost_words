@@ -28,8 +28,11 @@ class _FakePetController implements PetController {
   }
 
   @override
-  Future<void> startMotion(String group,
-      {int index = 0, int priority = 1}) async {
+  Future<void> startMotion(
+    String group, {
+    int index = 0,
+    int priority = 1,
+  }) async {
     executed.add(PetCommand.motion(group, index: index, priority: priority));
   }
 
@@ -62,22 +65,25 @@ void main() {
     int priority = 1,
     String? modelId,
     bool enabled = true,
-  }) =>
-      repo.saveMapping(EmotionMapping(
-        id: '$modelId|$tag|$type|$target',
-        petModelId: modelId,
-        tag: tag,
-        actionType: type,
-        targetId: target,
-        priority: priority,
-        enabled: enabled,
-      ));
+  }) => repo.saveMapping(
+    EmotionMapping(
+      id: '$modelId|$tag|$type|$target',
+      petModelId: modelId,
+      tag: tag,
+      actionType: type,
+      targetId: target,
+      priority: priority,
+      enabled: enabled,
+    ),
+  );
 
   group('映射解析', () {
     test('全局映射生效', () async {
       await addMapping(tag: 'happy', type: 'expression', target: 'f01');
       final cmd = await repo.resolve(
-          const EmotionEvent('emotion', 'happy'), 'm1');
+        const EmotionEvent('emotion', 'happy'),
+        'm1',
+      );
       expect(cmd?.type, PetCommandType.setExpression);
       expect(cmd?.expressionId, 'f01');
     });
@@ -85,21 +91,35 @@ void main() {
     test('模型级覆盖同 tag 全局', () async {
       await addMapping(tag: 'happy', type: 'expression', target: 'global');
       await addMapping(
-          tag: 'happy', type: 'expression', target: 'model', modelId: 'm1');
+        tag: 'happy',
+        type: 'expression',
+        target: 'model',
+        modelId: 'm1',
+      );
       final cmd = await repo.resolve(
-          const EmotionEvent('emotion', 'happy'), 'm1');
+        const EmotionEvent('emotion', 'happy'),
+        'm1',
+      );
       expect(cmd?.expressionId, 'model');
       // 其他模型仍走全局。
       final other = await repo.resolve(
-          const EmotionEvent('emotion', 'happy'), 'm2');
+        const EmotionEvent('emotion', 'happy'),
+        'm2',
+      );
       expect(other?.expressionId, 'global');
     });
 
     test('motion 目标解析 组名 与 组名:序号', () async {
-      await addMapping(tag: 'wave', type: 'motion', target: 'TapBody:2',
-          priority: 3);
-      final cmd =
-          await repo.resolve(const EmotionEvent('action', 'wave'), 'm1');
+      await addMapping(
+        tag: 'wave',
+        type: 'motion',
+        target: 'TapBody:2',
+        priority: 3,
+      );
+      final cmd = await repo.resolve(
+        const EmotionEvent('action', 'wave'),
+        'm1',
+      );
       expect(cmd?.type, PetCommandType.startMotion);
       expect(cmd?.motionGroup, 'TapBody');
       expect(cmd?.motionIndex, 2);
@@ -108,9 +128,15 @@ void main() {
 
     test('disabled 映射不参与解析', () async {
       await addMapping(
-          tag: 'sad', type: 'expression', target: 'f02', enabled: false);
-      expect(await repo.resolve(const EmotionEvent('emotion', 'sad'), 'm1'),
-          isNull);
+        tag: 'sad',
+        type: 'expression',
+        target: 'f02',
+        enabled: false,
+      );
+      expect(
+        await repo.resolve(const EmotionEvent('emotion', 'sad'), 'm1'),
+        isNull,
+      );
     });
 
     test('seedDefaultMappings 幂等', () async {
@@ -142,59 +168,78 @@ void main() {
     test('目标大小写容错：映射写 F03 匹配模型 f03', () async {
       await addMapping(tag: 'happy', type: 'expression', target: 'F03');
       final cmd = await repo.resolve(
-          const EmotionEvent('emotion', 'happy'), 'm1');
+        const EmotionEvent('emotion', 'happy'),
+        'm1',
+      );
       expect(cmd?.expressionId, 'f03');
     });
 
     test('目标不存在时兜底到模型表情库内（且稳定）', () async {
       await addMapping(tag: 'happy', type: 'expression', target: 'nonexistent');
       final cmd1 = await repo.resolve(
-          const EmotionEvent('emotion', 'happy'), 'm1');
+        const EmotionEvent('emotion', 'happy'),
+        'm1',
+      );
       final cmd2 = await repo.resolve(
-          const EmotionEvent('emotion', 'happy'), 'm1');
+        const EmotionEvent('emotion', 'happy'),
+        'm1',
+      );
       expect(haru.expressions, contains(cmd1?.expressionId));
       expect(cmd1?.expressionId, cmd2?.expressionId);
     });
 
     test('完全没有映射的情绪事件也兜底到表情（开箱即用）', () async {
       final cmd = await repo.resolve(
-          const EmotionEvent('emotion', 'angry'), 'm1');
+        const EmotionEvent('emotion', 'angry'),
+        'm1',
+      );
       expect(haru.expressions, contains(cmd?.expressionId));
     });
 
     test('显式禁用的映射静音该 tag（不被哈希兜底复活）', () async {
       await addMapping(
-          tag: 'angry', type: 'expression', target: 'f03', enabled: false);
+        tag: 'angry',
+        type: 'expression',
+        target: 'f03',
+        enabled: false,
+      );
       expect(
-          await repo.resolve(const EmotionEvent('emotion', 'angry'), 'm1'),
-          isNull);
+        await repo.resolve(const EmotionEvent('emotion', 'angry'), 'm1'),
+        isNull,
+      );
     });
 
     test('无映射的动作事件不兜底（返回 null）', () async {
       expect(
-          await repo.resolve(const EmotionEvent('action', 'wave'), 'm1'),
-          isNull);
+        await repo.resolve(const EmotionEvent('action', 'wave'), 'm1'),
+        isNull,
+      );
     });
 
     test('motion 组不存在时静默跳过', () async {
       await addMapping(tag: 'wave', type: 'motion', target: 'TapBody:0');
       expect(
-          await repo.resolve(const EmotionEvent('action', 'wave'), 'm1'),
-          isNull);
+        await repo.resolve(const EmotionEvent('action', 'wave'), 'm1'),
+        isNull,
+      );
     });
 
     test('motion 序号越界回退到 0', () async {
       await addMapping(tag: 'wave', type: 'motion', target: 'Tap:9');
-      final cmd =
-          await repo.resolve(const EmotionEvent('action', 'wave'), 'm1');
+      final cmd = await repo.resolve(
+        const EmotionEvent('action', 'wave'),
+        'm1',
+      );
       expect(cmd?.motionGroup, 'Tap');
       expect(cmd?.motionIndex, 0);
     });
 
     test('motion 组名大小写容错（tap → Tap）', () async {
       await addMapping(tag: 'wave', type: 'motion', target: 'tap:1');
-      final cmd =
-          await repo.resolve(const EmotionEvent('action', 'wave'), 'm1');
+      final cmd = await repo.resolve(
+        const EmotionEvent('action', 'wave'),
+        'm1',
+      );
       expect(cmd?.motionGroup, 'Tap');
       expect(cmd?.motionIndex, 1);
     });
@@ -217,7 +262,10 @@ void main() {
       fakeAsync((async) {
         final controller = _FakePetController();
         final orch = PetOrchestrator(
-            controller: controller, repo: repo, petModelId: 'm1');
+          controller: controller,
+          repo: repo,
+          petModelId: 'm1',
+        );
 
         orch.execute(const PetCommand.expression('happy'));
         async.flushMicrotasks();
@@ -238,7 +286,10 @@ void main() {
       fakeAsync((async) {
         final controller = _FakePetController();
         final orch = PetOrchestrator(
-            controller: controller, repo: repo, petModelId: 'm1');
+          controller: controller,
+          repo: repo,
+          petModelId: 'm1',
+        );
 
         orch.execute(const PetCommand.motion('TapBody', priority: 3));
         orch.execute(const PetCommand.motion('Idle', priority: 1));
@@ -254,10 +305,11 @@ void main() {
         orch.execute(const PetCommand.motion('Idle', priority: 1));
         async.flushMicrotasks();
         expect(
-            controller.executed
-                .where((c) => c.type == PetCommandType.startMotion)
-                .length,
-            2);
+          controller.executed
+              .where((c) => c.type == PetCommandType.startMotion)
+              .length,
+          2,
+        );
 
         orch.dispose();
         controller.dispose();
@@ -268,7 +320,10 @@ void main() {
       await addMapping(tag: 'shy', type: 'expression', target: 'f03');
       final controller = _FakePetController();
       final orch = PetOrchestrator(
-          controller: controller, repo: repo, petModelId: 'm1');
+        controller: controller,
+        repo: repo,
+        petModelId: 'm1',
+      );
       final stream = StreamController<EmotionEvent>();
       orch.bindEmotionStream(stream.stream);
 

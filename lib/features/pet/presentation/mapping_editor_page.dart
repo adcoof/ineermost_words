@@ -4,6 +4,10 @@
 /// 真实的表情 id 与动作组，避免手输错误。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -43,13 +47,13 @@ class _MappingEditorPageState extends ConsumerState<MappingEditorPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('映射 · ${model.name}')),
+      appBar: AppBar(title: Text(trArgs('映射 · {name}', {'name': model.name}))),
       body: StreamBuilder<List<EmotionMapping>>(
         stream: widget.repo.watchMappings(model.id),
         builder: (context, snapshot) {
           final mappings = snapshot.data ?? const [];
           if (mappings.isEmpty) {
-            return const Center(child: Text('暂无映射，点右下角添加'));
+            return const Center(child: AppText('暂无映射，点右下角添加'));
           }
           return ListView.separated(
             itemCount: mappings.length,
@@ -60,7 +64,10 @@ class _MappingEditorPageState extends ConsumerState<MappingEditorPage> {
               return ListTile(
                 title: Text('<${m.tag}> → ${m.actionType} · ${m.targetId}'),
                 subtitle: Text(
-                  '优先级 ${m.priority} · ${isModelLevel ? '本模型' : '全局'}',
+                  trArgs('优先级 {p} · {scope}', {
+                    'p': '${m.priority}',
+                    'scope': isModelLevel ? tr('本模型') : tr('全局'),
+                  }),
                 ),
                 leading: isModelLevel
                     ? const Icon(Icons.smart_toy_outlined)
@@ -69,7 +76,7 @@ class _MappingEditorPageState extends ConsumerState<MappingEditorPage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      tooltip: '试触发',
+                      tooltip: tr('试触发'),
                       icon: const Icon(Icons.play_arrow),
                       onPressed: () => _test(m),
                     ),
@@ -79,7 +86,7 @@ class _MappingEditorPageState extends ConsumerState<MappingEditorPage> {
                           widget.repo.saveMapping(m.copyWith(enabled: v)),
                     ),
                     IconButton(
-                      tooltip: '删除',
+                      tooltip: tr('删除'),
                       icon: const Icon(Icons.delete_outline),
                       onPressed: () => _confirmDelete(m),
                     ),
@@ -94,7 +101,7 @@ class _MappingEditorPageState extends ConsumerState<MappingEditorPage> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(null),
         icon: const Icon(Icons.add),
-        label: const Text('添加映射'),
+        label: const AppText('添加映射'),
       ),
     );
   }
@@ -106,7 +113,7 @@ class _MappingEditorPageState extends ConsumerState<MappingEditorPage> {
     if (!mounted) return;
     if (command == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('该映射在当前模型上无法执行（目标不存在或已禁用）')),
+        const SnackBar(content: AppText('该映射在当前模型上无法执行（目标不存在或已禁用）')),
       );
       return;
     }
@@ -114,14 +121,20 @@ class _MappingEditorPageState extends ConsumerState<MappingEditorPage> {
       case PetCommandType.setExpression:
         await widget.controller.setExpression(command.expressionId);
       case PetCommandType.startMotion:
-        await widget.controller.startMotion(command.motionGroup,
-            index: command.motionIndex, priority: command.priority);
+        await widget.controller.startMotion(
+          command.motionGroup,
+          index: command.motionIndex,
+          priority: command.priority,
+        );
       case PetCommandType.setLipSync:
         await widget.controller.setLipSync(command.lipSyncValue);
     }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已触发：$command'), duration: const Duration(seconds: 1)),
+        SnackBar(
+          content: Text(trArgs('已触发：{command}', {'command': '$command'})),
+          duration: const Duration(seconds: 1),
+        ),
       );
     }
   }
@@ -130,15 +143,22 @@ class _MappingEditorPageState extends ConsumerState<MappingEditorPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('删除映射'),
-        content: Text('删除 <${m.tag}> → ${m.targetId}？'),
+        title: const AppText('删除映射'),
+        content: Text(
+          trArgs('删除 <{tag}> → {target}？', {
+            'tag': m.tag,
+            'target': m.targetId,
+          }),
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消')),
+            onPressed: () => Navigator.pop(context, false),
+            child: const AppText('取消'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('删除')),
+            onPressed: () => Navigator.pop(context, true),
+            child: const AppText('删除'),
+          ),
         ],
       ),
     );
@@ -149,12 +169,13 @@ class _MappingEditorPageState extends ConsumerState<MappingEditorPage> {
   Future<void> _edit(EmotionMapping? existing) async {
     final tagCtrl = TextEditingController(text: existing?.tag ?? '');
     var actionType = existing?.actionType ?? 'expression';
-    var targetId = existing?.targetId ??
+    var targetId =
+        existing?.targetId ??
         (model.expressions.isNotEmpty
             ? model.expressions.first
             : (model.motionGroups.keys.isNotEmpty
-                ? '${model.motionGroups.keys.first}:0'
-                : ''));
+                  ? '${model.motionGroups.keys.first}:0'
+                  : ''));
     var priority = existing?.priority ?? 1;
     var modelLevel = existing?.petModelId != null;
 
@@ -169,7 +190,7 @@ class _MappingEditorPageState extends ConsumerState<MappingEditorPage> {
                     for (var i = 0; i < g.value; i++) '${g.key}:$i',
                 ];
           return AlertDialog(
-            title: Text(existing == null ? '添加映射' : '编辑映射'),
+            title: Text(tr(existing == null ? '添加映射' : '编辑映射')),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -177,16 +198,16 @@ class _MappingEditorPageState extends ConsumerState<MappingEditorPage> {
                 children: [
                   TextField(
                     controller: tagCtrl,
-                    decoration: const InputDecoration(
-                      labelText: '标签（如 happy / wave）',
+                    decoration: InputDecoration(
+                      labelText: tr('标签（如 happy / wave）'),
                       border: OutlineInputBorder(),
                     ),
                   ),
                   const SizedBox(height: 12),
                   SegmentedButton<String>(
                     segments: const [
-                      ButtonSegment(value: 'expression', label: Text('表情')),
-                      ButtonSegment(value: 'motion', label: Text('动作')),
+                      ButtonSegment(value: 'expression', label: AppText('表情')),
+                      ButtonSegment(value: 'motion', label: AppText('动作')),
                     ],
                     selected: {actionType},
                     onSelectionChanged: (s) => setDialogState(() {
@@ -196,16 +217,19 @@ class _MappingEditorPageState extends ConsumerState<MappingEditorPage> {
                   ),
                   const SizedBox(height: 12),
                   if (targets.isEmpty)
-                    const Text('该模型没有可选的表情/动作',
-                        style: TextStyle(color: Colors.grey))
+                    const AppText(
+                      '该模型没有可选的表情/动作',
+                      style: TextStyle(color: Colors.grey),
+                    )
                   else
                     DropdownButtonFormField<String>(
                       // key 随候选变化重建，绕过 initialValue 只生效一次的限制。
                       key: ValueKey('$actionType:${targets.join(',')}'),
-                      initialValue:
-                          targets.contains(targetId) ? targetId : targets.first,
-                      decoration: const InputDecoration(
-                        labelText: '目标',
+                      initialValue: targets.contains(targetId)
+                          ? targetId
+                          : targets.first,
+                      decoration: InputDecoration(
+                        labelText: tr('目标'),
                         border: OutlineInputBorder(),
                       ),
                       items: [
@@ -218,21 +242,21 @@ class _MappingEditorPageState extends ConsumerState<MappingEditorPage> {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<int>(
                     initialValue: priority,
-                    decoration: const InputDecoration(
-                      labelText: '优先级（动作掩蔽用）',
+                    decoration: InputDecoration(
+                      labelText: tr('优先级（动作掩蔽用）'),
                       border: OutlineInputBorder(),
                     ),
                     items: const [
-                      DropdownMenuItem(value: 1, child: Text('1（低）')),
-                      DropdownMenuItem(value: 2, child: Text('2（中）')),
-                      DropdownMenuItem(value: 3, child: Text('3（高）')),
+                      DropdownMenuItem(value: 1, child: AppText('1（低）')),
+                      DropdownMenuItem(value: 2, child: AppText('2（中）')),
+                      DropdownMenuItem(value: 3, child: AppText('3（高）')),
                     ],
                     onChanged: (v) =>
                         setDialogState(() => priority = v ?? priority),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('仅本模型（关闭=全局）'),
+                    title: const AppText('仅本模型（关闭=全局）'),
                     value: modelLevel,
                     onChanged: (v) => setDialogState(() => modelLevel = v),
                   ),
@@ -241,8 +265,9 @@ class _MappingEditorPageState extends ConsumerState<MappingEditorPage> {
             ),
             actions: [
               TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('取消')),
+                onPressed: () => Navigator.pop(context),
+                child: const AppText('取消'),
+              ),
               FilledButton(
                 onPressed: () {
                   final tag = tagCtrl.text.trim();
@@ -260,7 +285,7 @@ class _MappingEditorPageState extends ConsumerState<MappingEditorPage> {
                   widget.repo.saveMapping(mapping);
                   Navigator.pop(context);
                 },
-                child: const Text('保存'),
+                child: const AppText('保存'),
               ),
             ],
           );

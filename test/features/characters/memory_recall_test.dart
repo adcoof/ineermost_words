@@ -19,11 +19,7 @@ void main() {
       _fact('和用户去了关山', now.subtract(const Duration(days: 2))),
       _fact('用户喜欢草莓', now.subtract(const Duration(days: 10))),
     ];
-    final hit = recallMemoryFacts(
-      facts: facts,
-      query: '你还记得关山吗',
-      now: now,
-    );
+    final hit = recallMemoryFacts(facts: facts, query: '你还记得关山吗', now: now);
     expect(hit.map((e) => e.fact), contains('和用户去了关山'));
     expect(hit.map((e) => e.fact), isNot(contains('用户喜欢草莓')));
   });

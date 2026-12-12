@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +20,7 @@ import '../../characters/application/prompt_assembler.dart';
 import '../../characters/domain/character.dart';
 import '../../characters/domain/memory_fact.dart';
 import '../../settings/data/api_profile_repository.dart';
+import '../../settings/data/app_settings_repository.dart';
 import '../../settings/domain/api_profile.dart';
 import '../data/chat_api_client.dart';
 import '../domain/models.dart';
@@ -146,11 +148,19 @@ class ChatController extends Notifier<ChatUiState> {
         participantCharacters: participantCharacters,
         forcedSpeakerId: state.forcedSpeakerId,
       );
+      final userLabel = participants.length > 1
+          ? await _groupUserLabel(
+              participants: participants,
+              participantCharacters: participantCharacters,
+            )
+          : kDefaultUserName;
       final promptHistory = _transformGroupHistory(
         history,
         participants: participants,
         character: character,
         participantCharacters: participantCharacters,
+        sessionCharacterId: conv.characterId,
+        userLabel: userLabel,
       );
       final assembled = await _assemblePrompt(
         conversationId: convId,
@@ -205,11 +215,17 @@ class ChatController extends Notifier<ChatUiState> {
       );
       if (character == null) return;
 
+      final userLabel = await _groupUserLabel(
+        participants: participants,
+        participantCharacters: participantCharacters,
+      );
       final promptHistory = _transformGroupHistory(
         history,
         participants: participants,
         character: character,
         participantCharacters: participantCharacters,
+        sessionCharacterId: conv.characterId,
+        userLabel: userLabel,
       );
       final assembled = await _assemblePrompt(
         conversationId: conversationId,
@@ -218,27 +234,15 @@ class ChatController extends Notifier<ChatUiState> {
         currentInput: '',
         reservedTokens: 0,
       );
-      final lastSpeakerMessages = history.reversed
-          .where(
-            (m) =>
-                m.role == ChatRole.assistant &&
-                m.speakerCharacterId != null &&
-                participantCharacters.containsKey(m.speakerCharacterId),
-          )
-          .toList();
-      final lastSpeaker = lastSpeakerMessages.isEmpty
-          ? null
-          : participantCharacters[lastSpeakerMessages.first.speakerCharacterId]
-                ?.name;
-      final roster = [
-        for (final p in participants)
-          participantCharacters[p.characterId]?.name ?? '角色',
-      ].join('、');
-      final instruction =
-          '你正在一个多人聊天中。你是【${character.name}】，群成员：$roster。'
-          '${lastSpeaker == null ? '' : '最近一条消息来自【$lastSpeaker】。'}'
-          '请只以【${character.name}】的身份自然回应对方，推动对话；'
-          '不要替其他角色说话，不要复述，不要写旁白总结。';
+      final instruction = _groupInstruction(
+        character: character,
+        participants: participants,
+        participantCharacters: participantCharacters,
+        history: history,
+        sessionCharacterId: conv.characterId,
+        pendingUserInput: false,
+        userLabel: userLabel,
+      );
 
       String? participantProfileId;
       for (final participant in participants) {
@@ -255,7 +259,7 @@ class ChatController extends Notifier<ChatUiState> {
       if (profile == null || profile.apiKey.trim().isEmpty) {
         if (_sendSeq == seq) {
           state = state.copyWith(
-            errorText: '请先在设置中添加 API 供应商配置',
+            errorText: tr('请先在设置中添加 API 供应商配置'),
             clearStreaming: true,
           );
         }
@@ -310,7 +314,7 @@ class ChatController extends Notifier<ChatUiState> {
           await chatRepo.deleteMessage(assistant.id);
           if (_sendSeq == seq) {
             state = state.copyWith(
-              errorText: '群聊自动回复为空，请重试',
+              errorText: tr('群聊自动回复为空，请重试'),
               isStreaming: false,
               clearStreaming: true,
             );
@@ -358,7 +362,9 @@ class ChatController extends Notifier<ChatUiState> {
         }
         if (_sendSeq == seq) {
           state = state.copyWith(
-            errorText: e is AppException ? e.message : '群聊自动回复失败：$e',
+            errorText: e is AppException
+                ? e.message
+                : trArgs('群聊自动回复失败：{e}', {'e': '$e'}),
             isStreaming: false,
             clearStreaming: true,
           );
@@ -447,36 +453,150 @@ class ChatController extends Notifier<ChatUiState> {
     return ref.read(characterRepositoryProvider).getById(characterId);
   }
 
+  /// 群聊中真实用户的说话人标签。
+  ///
+  /// 优先使用设置里的昵称，留空回退「用户」；昵称与任一角色同名时追加
+  /// 「（用户）」，否则模型仍可能把两人当成同一个说话人。括号/换行会被
+  /// 清洗掉，避免破坏 `【名字】正文` 的前缀格式。
+  Future<String> _groupUserLabel({
+    required List<ConversationParticipant> participants,
+    required Map<String, Character> participantCharacters,
+  }) async {
+    final nickname =
+        (await ref.read(appSettingsRepositoryProvider).userNickname()).trim();
+    final cleaned = nickname.replaceAll(RegExp(r'[\r\n【】]'), ' ').trim();
+    final base = cleaned.isEmpty ? kDefaultUserName : cleaned;
+    final clash = participants.any((p) {
+      final name = (participantCharacters[p.characterId]?.name ?? '').trim();
+      return name.isNotEmpty && name == base;
+    });
+    return clash ? '$base（用户）' : base;
+  }
+
+  /// 群聊历史：把「不是当前发言者本人」的消息都转成带说话人前缀的 user。
+  ///
+  /// 对齐 SillyTavern 的群聊做法：非本人发言一律带名字前缀，真实用户使用
+  /// 用户资料里的昵称（未设置时回退「用户」）。旧实现只给其他角色加前缀、
+  /// 用户消息裸着，模型容易把紧跟其他角色发言后的用户输入当成那个角色的
+  /// 话；现在每条非本人消息都有唯一归属。自己的 assistant 消息保持原样，
+  /// 作为本轮语气参照。
   List<ChatMessage> _transformGroupHistory(
     List<ChatMessage> history, {
     required List<ConversationParticipant> participants,
     required Character? character,
     required Map<String, Character> participantCharacters,
+    required String? sessionCharacterId,
+    required String userLabel,
   }) {
     if (participants.length <= 1 || character == null) return history;
-    return [
-      for (final m in history)
-        if (m.role == ChatRole.assistant &&
-            m.speakerCharacterId != null &&
-            m.speakerCharacterId != character.id)
-          ChatMessage(
-            id: m.id,
-            conversationId: m.conversationId,
-            role: ChatRole.user,
-            content:
-                '【${participantCharacters[m.speakerCharacterId]?.name ?? '角色'}】${m.content}',
-            rawContent: m.rawContent,
-            emotionEvents: m.emotionEvents,
-            imagePaths: m.imagePaths,
-            imageSummary: m.imageSummary,
-            status: m.status,
-            kind: m.kind,
-            speakerCharacterId: m.speakerCharacterId,
-            createdAt: m.createdAt,
-          )
-        else
-          m,
-    ];
+    final result = <ChatMessage>[];
+    for (final m in history) {
+      if (m.role == ChatRole.user) {
+        result.add(_withSpeakerPrefix(m, userLabel));
+        continue;
+      }
+      if (m.role != ChatRole.assistant) {
+        result.add(m);
+        continue;
+      }
+      // 旧群聊消息没有 speaker：归属会话主角色（消息列表也这样兜底）。
+      final speakerId = m.speakerCharacterId ?? sessionCharacterId;
+      if (speakerId == character.id) {
+        result.add(m);
+      } else {
+        final name = speakerId == null
+            ? '角色'
+            : participantCharacters[speakerId]?.name ?? '角色';
+        result.add(_withSpeakerPrefix(m, name));
+      }
+    }
+    return result;
+  }
+
+  ChatMessage _withSpeakerPrefix(ChatMessage m, String name) => ChatMessage(
+    id: m.id,
+    conversationId: m.conversationId,
+    role: ChatRole.user,
+    content: '【$name】${m.content}',
+    rawContent: m.rawContent,
+    emotionEvents: m.emotionEvents,
+    imagePaths: m.imagePaths,
+    imageSummary: m.imageSummary,
+    status: m.status,
+    kind: m.kind,
+    activeVariantId: m.activeVariantId,
+    speakerCharacterId: m.speakerCharacterId,
+    createdAt: m.createdAt,
+  );
+
+  /// 群聊系统说明：每次群聊请求都带，明确「谁说的」。
+  ///
+  /// 只靠名字前缀还不够——模型需要知道【用户】是真人、其余前缀是别的
+  /// AI 角色、没有前缀的 assistant 自己。放在历史之后、当前输入之前，
+  /// 是离对话最近的位置。
+  String _groupInstruction({
+    required Character character,
+    required List<ConversationParticipant> participants,
+    required Map<String, Character> participantCharacters,
+    required List<ChatMessage> history,
+    required String? sessionCharacterId,
+    required bool pendingUserInput,
+    required String userLabel,
+  }) {
+    final roster = [
+      userLabel,
+      for (final p in participants)
+        if (p.characterId != character.id)
+          participantCharacters[p.characterId]?.name ?? '角色',
+    ].join('、');
+
+    // 找最近一条有效历史（图片摘要也算），用来判断在回应谁。
+    ChatMessage? last;
+    if (!pendingUserInput) {
+      for (final m in history.reversed) {
+        if (m.status != MessageStatus.done ||
+            m.kind != MessageKind.text ||
+            m.role == ChatRole.system ||
+            m.contentWithImageNote.trim().isEmpty) {
+          continue;
+        }
+        last = m;
+        break;
+      }
+    }
+    final lastSpeakerId = last != null && last.role == ChatRole.assistant
+        ? (last.speakerCharacterId ?? sessionCharacterId)
+        : null;
+    final lastIsSelf = lastSpeakerId != null && lastSpeakerId == character.id;
+    final lastSpeaker = pendingUserInput
+        ? userLabel
+        : last == null
+        ? null
+        : last.role == ChatRole.user
+        ? userLabel
+        : participantCharacters[lastSpeakerId]?.name ?? '角色';
+
+    final buffer = StringBuffer()
+      ..write('【群聊说明】你正在一个多人聊天中，现在以【${character.name}】的身份说话。')
+      ..write('群成员：$roster（你是【${character.name}】）。')
+      ..write(
+        '历史消息的说话人归属：以【$userLabel】开头的是真实用户说的话；'
+        '以其他角色名开头的是其他 AI 角色说的话，不是你，也不是用户；'
+        '没有前缀的 assistant 消息是你自己之前说的话。',
+      );
+    if (lastIsSelf) {
+      buffer.write(
+        '你刚说过话，其他成员还没有回应：不要重复刚才的内容，'
+        '可以自然补充一句，或把话头留给他们。',
+      );
+    } else if (lastSpeaker != null) {
+      buffer.write('最近一条消息来自【$lastSpeaker】。');
+    }
+    buffer.write(
+      '请只以【${character.name}】的身份回应，不要替用户或其他角色说话，'
+      '不要复述，不要写旁白总结。',
+    );
+    return buffer.toString();
   }
 
   /// 解析某次回复使用的 API 供应商：
@@ -626,7 +746,7 @@ class ChatController extends Notifier<ChatUiState> {
       final profile = await profileRepo.getDefault();
       if (profile == null) {
         if (_sendSeq == seq) {
-          state = state.copyWith(errorText: '请先在设置中添加 API 供应商配置');
+          state = state.copyWith(errorText: tr('请先在设置中添加 API 供应商配置'));
         }
         return;
       }
@@ -718,11 +838,19 @@ class ChatController extends Notifier<ChatUiState> {
       status: MessageStatus.streaming,
       speakerCharacterId: character?.id,
     );
+    final groupUserLabel = participants.length > 1 && character != null
+        ? await _groupUserLabel(
+            participants: participants,
+            participantCharacters: participantCharacters,
+          )
+        : kDefaultUserName;
     final historyExceptCurrent = _transformGroupHistory(
       history.where((m) => m.id != userMsg.id).toList(),
       participants: participants,
       character: character,
       participantCharacters: participantCharacters,
+      sessionCharacterId: conv?.characterId,
+      userLabel: groupUserLabel,
     );
     final reservedTokens = 4 + estimateTokens(trimmed);
     final assembled = await _assemblePrompt(
@@ -737,10 +865,29 @@ class ChatController extends Notifier<ChatUiState> {
     if (_sendSeq == seq) {
       state = state.copyWith(contextUsage: usage);
     }
+    // 群聊：用户发言同样要带群聊说明和【用户】前缀。以前这段说明只在
+    // 角色互聊（continueGroup）里追加，用户一开口模型就失去了说话人线索，
+    // 容易把用户的话误当成上一位角色的台词。
+    final groupInstruction = participants.length > 1 && character != null
+        ? _groupInstruction(
+            character: character,
+            participants: participants,
+            participantCharacters: participantCharacters,
+            history: history,
+            sessionCharacterId: conv?.characterId,
+            pendingUserInput: true,
+            userLabel: groupUserLabel,
+          )
+        : null;
+    if (groupInstruction != null) {
+      apiMessages.add(ApiMessage(role: 'system', content: groupInstruction));
+    }
     apiMessages.add(
       ApiMessage(
         role: 'user',
-        content: trimmed,
+        content: groupInstruction != null && trimmed.isNotEmpty
+            ? '【$groupUserLabel】$trimmed'
+            : trimmed,
         images: [for (final b in attached) ApiImage(bytes: b)],
       ),
     );
@@ -764,12 +911,12 @@ class ChatController extends Notifier<ChatUiState> {
     if (profile == null || profile.apiKey.trim().isEmpty) {
       await chatRepo.updateMessage(
         assistant.id,
-        content: '（未配置 API 供应商）',
+        content: tr('（未配置 API 供应商）'),
         status: MessageStatus.error,
       );
       if (_sendSeq == seq) {
         state = state.copyWith(
-          errorText: '请先在设置中添加 API 供应商配置',
+          errorText: tr('请先在设置中添加 API 供应商配置'),
           clearStreaming: true,
         );
       }
@@ -1172,7 +1319,9 @@ class ChatController extends Notifier<ChatUiState> {
         await finalizeSegment(MessageStatus.error);
       }
       await sink.onAssistantInterrupted();
-      if (_sendSeq == seq) state = state.copyWith(errorText: '生成失败：$e');
+      if (_sendSeq == seq) {
+        state = state.copyWith(errorText: trArgs('生成失败：{e}', {'e': '$e'}));
+      }
     } finally {
       if (_cancelToken == cancelToken) _cancelToken = null;
       if (_sendSeq == seq) {
@@ -1225,11 +1374,19 @@ class ChatController extends Notifier<ChatUiState> {
           .getById(participant.characterId);
       if (c != null) participantCharacters[c.id] = c;
     }
+    final groupUserLabel = participants.length > 1 && character != null
+        ? await _groupUserLabel(
+            participants: participants,
+            participantCharacters: participantCharacters,
+          )
+        : kDefaultUserName;
     final promptHistory = _transformGroupHistory(
       before,
       participants: participants,
       character: character,
       participantCharacters: participantCharacters,
+      sessionCharacterId: conversation.characterId,
+      userLabel: groupUserLabel,
     );
     final List<ApiMessage> apiMessages;
     if (character == null) {
@@ -1283,6 +1440,24 @@ class ChatController extends Notifier<ChatUiState> {
           )
           .messages;
     }
+    // 群聊重新生成同样要带说话人归属说明；触发这条回复的用户消息
+    // 已在 before 中（before.last），按历史判断即可。
+    if (participants.length > 1 && character != null) {
+      apiMessages.add(
+        ApiMessage(
+          role: 'system',
+          content: _groupInstruction(
+            character: character,
+            participants: participants,
+            participantCharacters: participantCharacters,
+            history: before,
+            sessionCharacterId: conversation.characterId,
+            pendingUserInput: false,
+            userLabel: groupUserLabel,
+          ),
+        ),
+      );
+    }
 
     String? speakerProfileId;
     if (character != null) {
@@ -1300,7 +1475,7 @@ class ChatController extends Notifier<ChatUiState> {
     );
     if (profile == null || profile.apiKey.trim().isEmpty) {
       if (state.conversationId == conversation.id) {
-        state = state.copyWith(errorText: '请先在设置中添加 API 供应商配置');
+        state = state.copyWith(errorText: tr('请先在设置中添加 API 供应商配置'));
       }
       return false;
     }
@@ -1401,7 +1576,7 @@ class ChatController extends Notifier<ChatUiState> {
     if (state.conversationId == conversation.id) {
       state = state.copyWith(
         clearStreaming: true,
-        errorText: failed ? '重新生成失败，已保留原回复' : '模型没有返回内容，已保留原回复',
+        errorText: failed ? tr('重新生成失败，已保留原回复') : tr('模型没有返回内容，已保留原回复'),
       );
     }
     return false;
@@ -1556,13 +1731,13 @@ String _emptyReplyText(
   outcome,
 ) {
   if (outcome.finishReason == 'content_filter') {
-    return '内容被模型安全策略拦截，请调整后重试';
+    return tr('内容被模型安全策略拦截，请调整后重试');
   }
   if (outcome.gotReasoning) {
-    return '模型只返回了推理内容，没有正文；请调大最大输出 token 或关闭思考模式';
+    return tr('模型只返回了推理内容，没有正文；请调大最大输出 token 或关闭思考模式');
   }
   if (outcome.gotRaw) {
-    return '模型只返回了格式标记，没有正文，请重试';
+    return tr('模型只返回了格式标记，没有正文，请重试');
   }
-  return '模型这次没有返回内容，请重试或检查最大输出设置';
+  return tr('模型这次没有返回内容，请重试或检查最大输出设置');
 }

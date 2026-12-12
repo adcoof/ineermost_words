@@ -108,7 +108,9 @@ void main() {
         jsonEncode({
           'basic': 'not a map',
           'appearance': {'hair': 123, 'eyes': null},
-          'creator': {'tags': ['  ', '校园', 3]},
+          'creator': {
+            'tags': ['  ', '校园', 3],
+          },
         }),
       );
       expect(profile.basic.isEmpty, isTrue);

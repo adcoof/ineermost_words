@@ -35,14 +35,15 @@ void main() {
   });
 
   test('禁用条目不命中', () {
-    final entries = [_entry('a', ['天台'], enabled: false)];
+    final entries = [
+      _entry('a', ['天台'], enabled: false),
+    ];
     expect(matchLoreEntries(entries: entries, query: '天台'), isEmpty);
   });
 
   test('按优先级/关键词长度排序，最多 20 条', () {
     final entries = [
-      for (var i = 0; i < 25; i++)
-        _entry('e$i', ['天台'], priority: i),
+      for (var i = 0; i < 25; i++) _entry('e$i', ['天台'], priority: i),
     ];
     final hit = matchLoreEntries(entries: entries, query: '天台');
     expect(hit, hasLength(20));
@@ -50,10 +51,17 @@ void main() {
   });
 
   test('空关键词/空查询不命中', () {
-    final entries = [_entry('a', [''])];
+    final entries = [
+      _entry('a', ['']),
+    ];
     expect(matchLoreEntries(entries: entries, query: '天台'), isEmpty);
     expect(
-      matchLoreEntries(entries: [_entry('b', ['天台'])], query: '   '),
+      matchLoreEntries(
+        entries: [
+          _entry('b', ['天台']),
+        ],
+        query: '   ',
+      ),
       isEmpty,
     );
   });

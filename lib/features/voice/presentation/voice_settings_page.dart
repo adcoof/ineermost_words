@@ -6,6 +6,10 @@
 /// ASR 的「独立配置」档挂同样表单。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -95,7 +99,8 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
     final customs = await ref.read(customVoiceRepositoryProvider).listAll();
     return [
       ...base,
-      for (final v in customs) TtsVoice('custom:${v.id}', '${v.name}（自定义）'),
+      for (final v in customs)
+        TtsVoice('custom:${v.id}', '${v.name}${tr('（自定义）')}'),
     ];
   }
 
@@ -222,12 +227,12 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
                   ? _openaiKeyController.text.trim()
                   : '',
               isDefault: true,
-              name: switch (_provider) {
+              name: tr(switch (_provider) {
                 'mimo' => 'MiMo 语音',
                 'openai' => 'OpenAI 兼容 TTS',
                 'system' => '系统语音',
                 _ => 'Edge 免费语音',
-              },
+              }),
             );
     // 一律落库（含 builtin-edge 首次配置），否则用户选的引擎/发音人
     // 重启后丢失，会静默回落到 Edge 默认 —— 「没声音」的元凶之一。
@@ -245,7 +250,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
     );
     if (mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('语音设置已保存')));
+          .showSnackBar(const SnackBar(content: AppText('语音设置已保存')));
     }
   }
 
@@ -264,9 +269,9 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label),
+                AppText(label),
                 const SizedBox(height: 2),
-                Text(helper, style: theme.textTheme.bodySmall),
+                AppText(helper, style: theme.textTheme.bodySmall),
               ],
             ),
           ),
@@ -277,7 +282,10 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
               isExpanded: true,
               value: value,
               items: [
-                const DropdownMenuItem(value: '', child: Text('自动（优先 MiMo）')),
+                const DropdownMenuItem(
+                  value: '',
+                  child: AppText('自动（优先 MiMo）'),
+                ),
                 for (final profile in _apiProfiles)
                   DropdownMenuItem(
                     value: profile.id,
@@ -296,7 +304,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
     await _save();
     final queue = ref.read(voiceOrchestratorProvider).queue;
     queue.clear();
-    queue.enqueue('你好，我是你的桌宠搭档，试听效果如何？', speed: _speed, voiceId: _voiceId);
+    queue.enqueue(tr('你好，我是你的桌宠搭档，试听效果如何？'), speed: _speed, voiceId: _voiceId);
   }
 
   @override
@@ -305,18 +313,20 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('语音')),
+      appBar: AppBar(title: const AppText('语音')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           SwitchListTile(
-            title: const Text('语音回复'),
-            subtitle: const Text('AI 的回复逐句朗读，桌宠同步口型'),
+            title: const AppText('语音回复'),
+            subtitle: const AppText('AI 的回复逐句朗读，桌宠同步口型'),
             value: _enabled,
             onChanged: (v) => setState(() => _enabled = v),
           ),
           ListTile(
-            title: Text('语速 ${_speed.toStringAsFixed(1)}x'),
+            title: Text(
+              trArgs('语速 {speed}x', {'speed': _speed.toStringAsFixed(1)}),
+            ),
             subtitle: Slider(
               value: _speed,
               min: 0.5,
@@ -327,7 +337,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
           ),
           const Divider(),
           const ListTile(
-            title: Text(
+            title: AppText(
               'TTS 引擎',
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
@@ -342,7 +352,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
                 ),
                 ButtonSegment(value: 'edge', label: Text('Edge')),
                 ButtonSegment(value: 'openai', label: Text('OpenAI')),
-                ButtonSegment(value: 'system', label: Text('系统')),
+                ButtonSegment(value: 'system', label: AppText('系统')),
               ],
               selected: {_provider},
               style: SegmentedButton.styleFrom(
@@ -354,18 +364,22 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-            child: Text(switch (_provider) {
-              'mimo' => '小米 MiMo 云端语音，默认自动使用 MiMo 供应商，与聊天模型解耦',
-              'openai' => '走中转站或官方 /audio/speech 接口，可配独立 API（留空回落聊天配置）',
-              'system' => '离线兜底，依赖设备自带 TTS 引擎',
-              _ => '微软神经语音，免费，需联网',
-            }, style: Theme.of(context).textTheme.bodySmall),
+            child: Text(
+              tr(switch (_provider) {
+                'mimo' => '小米 MiMo 云端语音，默认自动使用 MiMo 供应商，与聊天模型解耦',
+                'openai' =>
+                  '走中转站或官方 /audio/speech；填 MiMo 地址会自动改用 MiMo 语音协议；留空则用已选语音供应商',
+                'system' => '离线兜底，依赖设备自带 TTS 引擎',
+                _ => '微软神经语音，免费，需联网',
+              }),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ),
           if (_provider == 'mimo') ...[
             ListTile(
               title: TextField(
-                decoration: const InputDecoration(
-                  labelText: 'MiMo 模型（默认 mimo-v2.5-tts）',
+                decoration: InputDecoration(
+                  labelText: tr('MiMo 模型（默认 mimo-v2.5-tts）'),
                   border: OutlineInputBorder(),
                 ),
                 controller: _modelController,
@@ -384,9 +398,9 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: TextField(
                 controller: _openaiUrlController,
-                decoration: const InputDecoration(
-                  labelText: 'API 地址（如 https://api.openai.com/v1）',
-                  helperText: '留空则复用「API 供应商」里的默认配置',
+                decoration: InputDecoration(
+                  labelText: tr('API 地址（如 https://api.openai.com/v1）'),
+                  helperText: tr('留空则复用「API 供应商」里的默认配置'),
                   border: OutlineInputBorder(),
                 ),
                 keyboardType: TextInputType.url,
@@ -397,7 +411,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: TextField(
                 controller: _openaiKeyController,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'API Key',
                   border: OutlineInputBorder(),
                 ),
@@ -409,8 +423,8 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: TextField(
                 controller: _modelController,
-                decoration: const InputDecoration(
-                  labelText: '模型名（留空用 tts-1）',
+                decoration: InputDecoration(
+                  labelText: tr('模型名（留空用 tts-1）'),
                   border: OutlineInputBorder(),
                 ),
                 maxLines: 1,
@@ -419,21 +433,21 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
           ],
           if (_voices.isNotEmpty)
             ListTile(
-              title: const Text('发音人'),
+              title: const AppText('发音人'),
               trailing: DropdownButton<String>(
                 value: _voices.any((v) => v.id == _voiceId) ? _voiceId : null,
-                hint: Text(_voiceId.isEmpty ? '默认' : _voiceId),
+                hint: Text(_voiceId.isEmpty ? tr('默认') : _voiceId),
                 items: [
                   for (final v in _voices)
-                    DropdownMenuItem(value: v.id, child: Text(v.name)),
+                    DropdownMenuItem(value: v.id, child: AppText(v.name)),
                 ],
                 onChanged: (v) => setState(() => _voiceId = v ?? _voiceId),
               ),
             ),
           ListTile(
             leading: const Icon(Icons.record_voice_over_outlined),
-            title: const Text('音色工坊（自定义音色）'),
-            subtitle: const Text('用一句话描述定制音色，由 MiMo voicedesign 合成'),
+            title: const AppText('音色工坊（自定义音色）'),
+            subtitle: const AppText('用一句话描述定制音色，由 MiMo voicedesign 合成'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
               await Navigator.of(context).push(
@@ -445,7 +459,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
           ),
           const Divider(),
           const ListTile(
-            title: Text(
+            title: AppText(
               '按住说话 · 识别引擎',
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
@@ -458,11 +472,11 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
                   value: 'mimo',
                   label: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text('MiMo 云端'),
+                    child: AppText('MiMo 云端'),
                   ),
                 ),
-                ButtonSegment(value: 'custom', label: Text('独立配置')),
-                ButtonSegment(value: 'system', label: Text('系统本机')),
+                ButtonSegment(value: 'custom', label: AppText('独立配置')),
+                ButtonSegment(value: 'system', label: AppText('系统本机')),
               ],
               selected: {_asrEngine},
               style: SegmentedButton.styleFrom(
@@ -474,11 +488,14 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-            child: Text(switch (_asrEngine) {
-              'custom' => '识别走下方独立的接口配置，失败自动回退本机',
-              'system' => '系统识别依赖设备自带服务',
-              _ => '云端识别使用 MiMo 供应商（与聊天模型解耦），失败自动回退本机',
-            }, style: Theme.of(context).textTheme.bodySmall),
+            child: Text(
+              tr(switch (_asrEngine) {
+                'custom' => '识别走下方独立的接口配置，失败自动回退本机',
+                'system' => '系统识别依赖设备自带服务',
+                _ => '云端识别使用 MiMo 供应商（与聊天模型解耦），失败自动回退本机',
+              }),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ),
           if (_asrEngine == 'mimo')
             _apiProfilePicker(
@@ -492,9 +509,11 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: TextField(
                 controller: _asrUrlController,
-                decoration: const InputDecoration(
-                  labelText: 'API 地址（如 https://api.example.com/v1）',
-                  helperText: '需兼容 MiMo ASR 协议（chat/completions + input_audio）',
+                decoration: InputDecoration(
+                  labelText: tr('API 地址（如 https://api.example.com/v1）'),
+                  helperText: tr(
+                    '需兼容 MiMo ASR 协议（chat/completions + input_audio）',
+                  ),
                   border: OutlineInputBorder(),
                 ),
                 keyboardType: TextInputType.url,
@@ -505,7 +524,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: TextField(
                 controller: _asrKeyController,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'API Key',
                   border: OutlineInputBorder(),
                 ),
@@ -517,8 +536,8 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: TextField(
                 controller: _asrModelController,
-                decoration: const InputDecoration(
-                  labelText: '模型名（留空用 mimo-v2.5-asr）',
+                decoration: InputDecoration(
+                  labelText: tr('模型名（留空用 mimo-v2.5-asr）'),
                   border: OutlineInputBorder(),
                 ),
                 maxLines: 1,
@@ -526,11 +545,11 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
             ),
           ],
           ListTile(
-            title: const Text('识别语言（按住说话）'),
+            title: const AppText('识别语言（按住说话）'),
             trailing: DropdownButton<String>(
               value: _asrLocale,
               items: const [
-                DropdownMenuItem(value: 'zh_CN', child: Text('中文')),
+                DropdownMenuItem(value: 'zh_CN', child: AppText('中文')),
                 DropdownMenuItem(value: 'en_US', child: Text('English')),
               ],
               onChanged: (v) => setState(() => _asrLocale = v ?? 'zh_CN'),
@@ -539,8 +558,8 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
           const Divider(),
           ListTile(
             leading: const Icon(Icons.cloud_outlined),
-            title: const Text('管理 API 供应商'),
-            subtitle: const Text('聊天、TTS、ASR 可以分别选择不同供应商'),
+            title: const AppText('管理 API 供应商'),
+            subtitle: const AppText('聊天、TTS、ASR 可以分别选择不同供应商'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
               await Navigator.of(context).push(
@@ -552,7 +571,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
           const SizedBox(height: 12),
           FilledButton.icon(
             icon: const Icon(Icons.record_voice_over),
-            label: const Text('保存并试听'),
+            label: const AppText('保存并试听'),
             onPressed: _preview,
           ),
         ],

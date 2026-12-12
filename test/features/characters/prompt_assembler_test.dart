@@ -1,5 +1,6 @@
 import 'package:ai_roleplay_chat/core/utils/token_estimate.dart';
 import 'package:ai_roleplay_chat/features/chat/domain/models.dart';
+import 'package:ai_roleplay_chat/features/characters/application/memory_doc.dart';
 import 'package:ai_roleplay_chat/features/characters/application/prompt_assembler.dart';
 import 'package:ai_roleplay_chat/features/characters/domain/character.dart';
 import 'package:ai_roleplay_chat/features/characters/domain/character_profile.dart';
@@ -238,6 +239,22 @@ void main() {
       expect(messages[5].content, contains('对话示例'));
       expect(messages[6].content, PromptAssembler.tagSpecInstruction);
     });
+    test('超长记忆只在注入提示词时按预算按节截断', () {
+      final long = '# 小节一\n${'一' * 500}。\n# 小节二\n${'二' * 500}。';
+      final messages = PromptAssembler().assemble(
+        character: character,
+        history: const [],
+        memorySummary: long,
+      );
+      final memory = messages.firstWhere((m) => m.content.contains('记忆摘要'));
+      expect(memory.content, contains('小节一'));
+      expect(memory.content, isNot(contains('小节二')));
+      expect(
+        memory.content.length,
+        lessThanOrEqualTo(kMemorySummaryPromptMaxChars + 80),
+      );
+    });
+
     test('跨会话原文预算为 0：只保留摘要与画像，不注入其他会话片段', () {
       final messages = PromptAssembler().assemble(
         character: character,
@@ -247,10 +264,7 @@ void main() {
         pastTranscript: [msg(ChatRole.user, '上次聊了天气')],
         otherTokenBudget: 0,
       );
-      expect(
-        messages.where((m) => m.content.contains('【其他对话】')),
-        isEmpty,
-      );
+      expect(messages.where((m) => m.content.contains('【其他对话】')), isEmpty);
       expect(messages[3].content, contains('用户叫小明'));
       expect(messages[4].content, contains('用户喜欢猫'));
     });
@@ -286,12 +300,12 @@ void main() {
 
   group('PromptAssembler 事实记忆与会话分组（v9）', () {
     MemoryFact fact(String id, String text, DateTime at) => MemoryFact(
-          id: id,
-          characterId: character.id,
-          fact: text,
-          occurredAt: at,
-          createdAt: DateTime(2026),
-        );
+      id: id,
+      characterId: character.id,
+      fact: text,
+      occurredAt: at,
+      createdAt: DateTime(2026),
+    );
 
     test('长期事实：场景后、近期摘要前，带日期与「不记得细节」约束', () {
       final assembled = PromptAssembler().assembleDetailed(
@@ -312,7 +326,10 @@ void main() {
       expect(assembled.messages[3].content, contains('记不太清'));
       expect(assembled.messages[4].content, contains('记忆摘要'));
       expect(assembled.usage.factTokens, greaterThan(0));
-      expect(assembled.usage.usedTokens, greaterThan(assembled.usage.factTokens));
+      expect(
+        assembled.usage.usedTokens,
+        greaterThan(assembled.usage.factTokens),
+      );
     });
 
     test('无事实：不产生事实 system，factTokens 为 0', () {
@@ -332,17 +349,22 @@ void main() {
         character: character,
         history: const [],
         pastSessions: [
-          PastSession(title: '雨天的对话', messages: [
-            msg(ChatRole.user, '带伞了吗', minute: 1),
-            msg(ChatRole.assistant, '带了', minute: 2),
-          ]),
-          PastSession(title: '关山之行', messages: [
-            msg(ChatRole.user, '山上下雪了', minute: 3),
-          ]),
+          PastSession(
+            title: '雨天的对话',
+            messages: [
+              msg(ChatRole.user, '带伞了吗', minute: 1),
+              msg(ChatRole.assistant, '带了', minute: 2),
+            ],
+          ),
+          PastSession(
+            title: '关山之行',
+            messages: [msg(ChatRole.user, '山上下雪了', minute: 3)],
+          ),
         ],
       );
-      final block = assembled.messages
-          .singleWhere((m) => m.content.contains('【其他对话】'));
+      final block = assembled.messages.singleWhere(
+        (m) => m.content.contains('【其他对话】'),
+      );
       expect(block.content, contains('【会话：雨天的对话】'));
       expect(block.content, contains('【会话：关山之行】'));
       expect(block.content, contains('【用户】带伞了吗'));
@@ -378,8 +400,9 @@ void main() {
         history: const [],
         facts: many,
       );
-      final block = assembled.messages
-          .singleWhere((m) => m.content.contains('长期事实'));
+      final block = assembled.messages.singleWhere(
+        (m) => m.content.contains('长期事实'),
+      );
       final lines = block.content
           .split('\n')
           .where((l) => RegExp(r'^\[\d{4}-\d{2}-\d{2}\] ').hasMatch(l))
@@ -560,14 +583,8 @@ void main() {
 
       expect(assembled.messages[0].content, contains('林小雨'));
       expect(assembled.messages[1].content, contains('【角色档案补充设定】'));
-      expect(
-        assembled.messages[1].content,
-        contains('身份：昵称 小雨；年龄 17'),
-      );
-      expect(
-        assembled.messages[1].content,
-        contains('外貌：发型 银白长发；瞳色 红瞳'),
-      );
+      expect(assembled.messages[1].content, contains('身份：昵称 小雨；年龄 17'));
+      expect(assembled.messages[1].content, contains('外貌：发型 银白长发；瞳色 红瞳'));
       expect(assembled.messages[1].content, isNot(contains('创作者备注')));
       expect(assembled.messages[2].content, contains('【角色卡系统提示】'));
       expect(assembled.messages[3].content, startsWith('现在时间：'));
@@ -587,9 +604,7 @@ void main() {
         history: const [],
       );
       expect(
-        assembled.messages.where(
-          (m) => m.content.contains('【角色档案补充设定】'),
-        ),
+        assembled.messages.where((m) => m.content.contains('【角色档案补充设定】')),
         isEmpty,
       );
       expect(assembled.usage.profileTokens, 0);
@@ -647,9 +662,7 @@ void main() {
 
     test('档案块超预算时截断，profileTokens 不超过 300', () {
       final huge = CharacterProfile(
-        background: BackgroundProfile(
-          origin: List.filled(20000, '很长').join(),
-        ),
+        background: BackgroundProfile(origin: List.filled(20000, '很长').join()),
       );
       final assembled = PromptAssembler().assembleDetailed(
         character: character.copyWith(profile: huge),

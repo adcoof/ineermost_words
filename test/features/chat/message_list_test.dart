@@ -10,6 +10,7 @@ import 'package:ai_roleplay_chat/features/characters/data/character_repository.d
 import 'package:ai_roleplay_chat/features/chat/data/chat_repository.dart';
 import 'package:ai_roleplay_chat/features/chat/domain/models.dart';
 import 'package:ai_roleplay_chat/features/chat/presentation/message_list.dart';
+import 'package:ai_roleplay_chat/features/settings/data/app_settings_repository.dart';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -21,33 +22,44 @@ void main() {
     final now = DateTime(2026, 10, 24, 15, 30);
 
     test('formatMessageTime：今天/昨天/同年/跨年四档', () {
-      expect(formatMessageTime(DateTime(2026, 10, 24, 9, 5), now: now), '09:05');
-      expect(formatMessageTime(DateTime(2026, 10, 23, 23, 59), now: now),
-          '昨天 23:59');
-      expect(formatMessageTime(DateTime(2026, 1, 3, 8, 0), now: now),
-          '1月3日 08:00');
-      expect(formatMessageTime(DateTime(2025, 12, 31, 0, 0), now: now),
-          '2025年12月31日 00:00');
+      expect(
+        formatMessageTime(DateTime(2026, 10, 24, 9, 5), now: now),
+        '09:05',
+      );
+      expect(
+        formatMessageTime(DateTime(2026, 10, 23, 23, 59), now: now),
+        '昨天 23:59',
+      );
+      expect(
+        formatMessageTime(DateTime(2026, 1, 3, 8, 0), now: now),
+        '1月3日 08:00',
+      );
+      expect(
+        formatMessageTime(DateTime(2025, 12, 31, 0, 0), now: now),
+        '2025年12月31日 00:00',
+      );
     });
 
     ChatMessage msg(DateTime at, {String id = 'm'}) => ChatMessage(
-          id: id,
-          conversationId: 'c',
-          role: ChatRole.user,
-          content: 'x',
-          rawContent: 'x',
-          emotionEvents: '[]',
-          status: MessageStatus.done,
-          createdAt: at,
-        );
+      id: id,
+      conversationId: 'c',
+      role: ChatRole.user,
+      content: 'x',
+      rawContent: 'x',
+      emotionEvents: '[]',
+      status: MessageStatus.done,
+      createdAt: at,
+    );
 
     test('首条必显示；相邻间隔 >5 分钟才显示，≤5 分钟不显示', () {
       final t0 = DateTime(2026, 10, 24, 10, 0);
       final labels = timeSeparators([
         msg(t0, id: 'a'),
         msg(t0.add(const Duration(minutes: 5)), id: 'b'), // 恰好 5 分钟：不显示
-        msg(t0.add(const Duration(minutes: 10, seconds: 1)),
-            id: 'c'), // 距 b 5分01秒：显示
+        msg(
+          t0.add(const Duration(minutes: 10, seconds: 1)),
+          id: 'c',
+        ), // 距 b 5分01秒：显示
         msg(t0.add(const Duration(minutes: 11)), id: 'd'), // 距 c 59 秒：不显示
       ], now: now);
       expect(labels[0], '10:00');
@@ -74,12 +86,14 @@ void main() {
   });
 
   /// 生成一条足够长的消息内容，保证 8 条能撑出滚动高度。
-  String longContent(String tag) =>
-      '$tag：${'这是一段用来撑出滚动高度的长文本内容。' * 8}';
+  String longContent(String tag) => '$tag：${'这是一段用来撑出滚动高度的长文本内容。' * 8}';
 
   /// 插入一条消息。
-  Future<void> insert(String conversationId, String content,
-      {ChatRole role = ChatRole.assistant}) async {
+  Future<void> insert(
+    String conversationId,
+    String content, {
+    ChatRole role = ChatRole.assistant,
+  }) async {
     await repo.insertMessage(
       conversationId: conversationId,
       role: role,
@@ -93,6 +107,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          appDatabaseProvider.overrideWithValue(db),
           chatRepositoryProvider.overrideWithValue(repo),
           characterRepositoryProvider.overrideWithValue(
             CharacterRepository(db),
@@ -134,7 +149,10 @@ void main() {
   /// 每帧只推进 1ms 假时钟：构造『动画在途时更新到达』的用例不能让 200ms 的
   /// 贴底动画在数据落地前跑完；步数上限保证累计时长仍远小于 200ms。
   Future<double> pumpUntilMaxGrows(
-      WidgetTester tester, ScrollController c, double baseline) async {
+    WidgetTester tester,
+    ScrollController c,
+    double baseline,
+  ) async {
     for (var i = 0; i < 30; i++) {
       final max = c.position.maxScrollExtent;
       if (max > baseline) return max;
@@ -243,8 +261,7 @@ void main() {
     await insert('c1', longContent('第二跳') * 2);
     final max2 = await pumpUntilMaxGrows(tester, c, max1);
     expect(max2, greaterThan(max1));
-    expect(c.position.isScrollingNotifier.value, isTrue,
-        reason: '贴底动画应仍在途');
+    expect(c.position.isScrollingNotifier.value, isTrue, reason: '贴底动画应仍在途');
     // 复现 nearBottom 判定所用的『布局前』距离：必须超阈值才构成本用例前提。
     expect(max1 - c.position.pixels, greaterThan(120));
 
@@ -372,6 +389,32 @@ void main() {
     expect(find.byKey(const ValueKey('chat-avatar-user')), findsOneWidget);
     expect(find.byKey(ValueKey('chat-avatar-${a.id}')), findsOneWidget);
     expect(find.byKey(ValueKey('chat-avatar-${b.id}')), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('群聊用户气泡显示自定义昵称', (tester) async {
+    final characterRepo = CharacterRepository(db);
+    final a = characterRepo.blank().copyWith(name: '角色A');
+    final b = characterRepo.blank().copyWith(name: '角色B');
+    await characterRepo.save(a);
+    await characterRepo.save(b);
+    await AppSettingsRepository(db).setUserNickname('小明');
+
+    final conv = await repo.createConversation(
+      apiProfileId: 'p1',
+      characterId: a.id,
+    );
+    await repo.replaceParticipants(conv.id, [a.id, b.id]);
+    await repo.insertMessage(
+      conversationId: conv.id,
+      role: ChatRole.user,
+      content: '你好',
+    );
+
+    await pumpList(tester, conv.id);
+
+    expect(find.text('小明'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-avatar-user')), findsOneWidget);
     await unmount(tester);
   });
 }

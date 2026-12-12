@@ -1,6 +1,7 @@
 /// API 供应商配置仓库。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
 import 'package:drift/drift.dart';
 
 import '../../../core/utils/id.dart';
@@ -48,37 +49,37 @@ class ApiProfileRepository {
 
   /// 新建一个空配置（保存时用）。
   ApiProfile blank() => ApiProfile(
-        id: newId(),
-        name: '新供应商',
-        baseUrl: 'https://api.deepseek.com/v1',
-        apiKey: '',
-        model: 'deepseek-chat',
-        temperature: 1.0,
-        extraHeaders: '{}',
-        isDefault: false,
-      );
+    id: newId(),
+    name: tr('新供应商'),
+    baseUrl: 'https://api.deepseek.com/v1',
+    apiKey: '',
+    model: 'deepseek-chat',
+    temperature: 1.0,
+    extraHeaders: '{}',
+    isDefault: false,
+  );
 
   ApiProfile _fromRow(ApiProfileRow row) => ApiProfile(
-        id: row.id,
-        name: row.name,
-        baseUrl: row.baseUrl,
-        apiKey: row.apiKey,
-        model: row.model,
-        temperature: row.temperature,
-        maxTokens: row.maxTokens,
-        extraHeaders: row.extraHeaders,
-        isDefault: row.isDefault,
-      );
+    id: row.id,
+    name: row.name,
+    baseUrl: row.baseUrl,
+    apiKey: row.apiKey,
+    model: row.model,
+    temperature: row.temperature,
+    maxTokens: row.maxTokens,
+    extraHeaders: row.extraHeaders,
+    isDefault: row.isDefault,
+  );
 
   ApiProfilesCompanion _toRow(ApiProfile p) => ApiProfilesCompanion(
-        id: Value(p.id),
-        name: Value(p.name),
-        baseUrl: Value(p.baseUrl),
-        apiKey: Value(p.apiKey),
-        model: Value(p.model),
-        temperature: Value(p.temperature),
-        maxTokens: Value(p.maxTokens),
-        extraHeaders: Value(p.extraHeaders),
-        isDefault: Value(p.isDefault),
-      );
+    id: Value(p.id),
+    name: Value(p.name),
+    baseUrl: Value(p.baseUrl),
+    apiKey: Value(p.apiKey),
+    model: Value(p.model),
+    temperature: Value(p.temperature),
+    maxTokens: Value(p.maxTokens),
+    extraHeaders: Value(p.extraHeaders),
+    isDefault: Value(p.isDefault),
+  );
 }

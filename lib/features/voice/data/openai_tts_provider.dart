@@ -3,6 +3,7 @@
 /// baseUrl/apiKey 为空时回落到默认聊天 API 配置（多数中转站同源）。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
 import 'package:dio/dio.dart';
 
 import '../../../core/errors/app_exception.dart';
@@ -65,7 +66,7 @@ class OpenAiTtsProvider implements TtsProvider {
     }
     final chat = await chatProfilesRepo.getDefault();
     if (chat == null) {
-      throw const AuthException('请先在设置中添加 API 供应商配置');
+      throw AuthException(tr('请先在设置中添加 API 供应商配置'));
     }
     return chat;
   }
@@ -105,9 +106,15 @@ class OpenAiTtsProvider implements TtsProvider {
       final status = response.statusCode ?? 0;
       if (status < 200 || status >= 300) {
         if (status == 401 || status == 403) {
-          throw AuthException('TTS 鉴权失败（HTTP $status）');
+          throw AuthException(
+            trArgs('TTS 鉴权失败（HTTP {status}）', {'status': '$status'}),
+          );
         }
-        throw ServerException('TTS 请求失败（HTTP $status）', null, status);
+        throw ServerException(
+          trArgs('TTS 请求失败（HTTP {status}）', {'status': '$status'}),
+          null,
+          status,
+        );
       }
       return TtsAudio(mimeType: 'mp3', bytes: response.data ?? const []);
     } on DioException catch (e) {

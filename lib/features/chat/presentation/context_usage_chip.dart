@@ -1,6 +1,10 @@
 /// 聊天页顶栏的上下文用量入口：百分比 chip + 明细弹层。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../characters/application/prompt_assembler.dart';
@@ -24,8 +28,8 @@ class ContextUsageChip extends StatelessWidget {
         ? const Color(0xFFD99A1E)
         : scheme.primary;
     final label = usage == null
-        ? '上下文 --'
-        : '上下文 ${(ratio * 100).round()}%';
+        ? tr('上下文 --')
+        : trArgs('上下文 {p}', {'p': '${(ratio * 100).round()}%'});
     return Padding(
       padding: const EdgeInsets.only(right: 4),
       child: InkWell(
@@ -56,10 +60,7 @@ class ContextUsageChip extends StatelessWidget {
 }
 
 /// 打开用量明细底部弹层。
-Future<void> showContextUsageSheet(
-  BuildContext context,
-  PromptUsage usage,
-) {
+Future<void> showContextUsageSheet(BuildContext context, PromptUsage usage) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -84,38 +85,54 @@ class _ContextUsageSheet extends StatelessWidget {
         : scheme.primary;
     final rows = <({String label, IconData icon, int tokens})>[
       (
-        label: '系统人设 / 时间 / 示例',
+        label: tr('系统人设 / 时间 / 示例'),
         icon: Icons.badge_outlined,
         tokens: usage.systemTokens,
       ),
       if (usage.profileTokens > 0)
         (
-          label: '角色档案',
+          label: tr('角色档案'),
           icon: Icons.person_pin_outlined,
           tokens: usage.profileTokens,
         ),
       if (usage.cardPromptTokens > 0)
         (
-          label: '卡内提示',
+          label: tr('卡内提示'),
           icon: Icons.sticky_note_2_outlined,
           tokens: usage.cardPromptTokens,
         ),
-      (label: '记忆（近期+画像）', icon: Icons.psychology_outlined, tokens: usage.memoryTokens),
-      if (usage.factTokens > 0)
-        (label: '长期记忆（事实）', icon: Icons.timeline_outlined, tokens: usage.factTokens),
-      if (usage.loreTokens > 0)
-        (label: '世界书', icon: Icons.menu_book_outlined, tokens: usage.loreTokens),
       (
-        label: '跨会话片段',
+        label: tr('记忆（近期+画像）'),
+        icon: Icons.psychology_outlined,
+        tokens: usage.memoryTokens,
+      ),
+      if (usage.factTokens > 0)
+        (
+          label: tr('长期记忆（事实）'),
+          icon: Icons.timeline_outlined,
+          tokens: usage.factTokens,
+        ),
+      if (usage.loreTokens > 0)
+        (
+          label: tr('世界书'),
+          icon: Icons.menu_book_outlined,
+          tokens: usage.loreTokens,
+        ),
+      (
+        label: tr('跨会话片段'),
         icon: Icons.forum_outlined,
         tokens: usage.otherSessionTokens,
       ),
       (
-        label: '本会话历史',
+        label: tr('本会话历史'),
         icon: Icons.chat_bubble_outline,
         tokens: usage.historyTokens,
       ),
-      (label: '当前输入', icon: Icons.edit_outlined, tokens: usage.currentInputTokens),
+      (
+        label: tr('当前输入'),
+        icon: Icons.edit_outlined,
+        tokens: usage.currentInputTokens,
+      ),
     ];
     return SafeArea(
       child: Padding(
@@ -127,7 +144,7 @@ class _ContextUsageSheet extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(
+                  AppText(
                     '上下文用量',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
@@ -144,7 +161,10 @@ class _ContextUsageSheet extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                '剩余 ${_fmtInt(usage.remainingTokens)} / 总量 ${_fmtInt(usage.windowTokens)} token',
+                trArgs('剩余 {remaining} / 总量 {total} token', {
+                  'remaining': _fmtInt(usage.remainingTokens),
+                  'total': _fmtInt(usage.windowTokens),
+                }),
                 style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
@@ -165,7 +185,9 @@ class _ContextUsageSheet extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(child: Text(row.label)),
                     Text(
-                      '${_fmtInt(row.tokens)} token',
+                      row.tokens == 1
+                          ? tr('1 token')
+                          : trArgs('{n} token', {'n': _fmtInt(row.tokens)}),
                       style: TextStyle(
                         fontSize: 12,
                         color: scheme.onSurfaceVariant,
@@ -176,7 +198,7 @@ class _ContextUsageSheet extends StatelessWidget {
                 const SizedBox(height: 10),
               ],
               const SizedBox(height: 4),
-              Text(
+              AppText(
                 '按估算 token 计算；实际可用预算为窗口的 90%，剩余空间留给回复。',
                 style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
               ),

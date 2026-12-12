@@ -80,8 +80,7 @@ class TitleGenerator {
     if (profile == null) return;
 
     final userText = history[firstUserIdx].content.trim();
-    final replyText =
-        replies.map((m) => m.content.trim()).join('\n').trim();
+    final replyText = replies.map((m) => m.content.trim()).join('\n').trim();
     if (userText.isEmpty && replyText.isEmpty) return;
 
     final stream = api

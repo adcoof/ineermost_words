@@ -3,6 +3,10 @@
 /// P0 策略：默认按成员顺序轮转；点成员 = Force Talk，只作用于下一条消息。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -107,7 +111,8 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
     await _load();
     if (!mounted) return;
     final names = [
-      for (final p in _participants) _characters[p.characterId]?.name ?? '角色',
+      for (final p in _participants)
+        _characters[p.characterId]?.name ?? tr('角色'),
     ].join('、');
     if (names.isNotEmpty) {
       await ref
@@ -132,7 +137,7 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
   ) async {
     final enabledCount = _participants.where((p) => p.enabled).length;
     if (!enabled && enabledCount <= 1) {
-      _snack('至少保留一位启用成员');
+      _snack(tr('至少保留一位启用成员'));
       return;
     }
     await _run(() async {
@@ -164,23 +169,23 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
 
   Future<void> _remove(ConversationParticipant participant) async {
     if (_participants.length <= 2) {
-      _snack('群聊至少保留两位角色');
+      _snack(tr('群聊至少保留两位角色'));
       return;
     }
-    final name = _characters[participant.characterId]?.name ?? '该角色';
+    final name = _characters[participant.characterId]?.name ?? tr('该角色');
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('移除群成员'),
-        content: Text('确定把「$name」移出群聊？'),
+        title: const AppText('移除群成员'),
+        content: Text(trArgs('确定把「{name}」移出群聊？', {'name': name})),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
+            child: const AppText('取消'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('移除'),
+            child: const AppText('移除'),
           ),
         ],
       ),
@@ -202,10 +207,10 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
         child: ListView(
           shrinkWrap: true,
           children: [
-            const ListTile(title: Text('选择角色模型')),
+            const ListTile(title: AppText('选择角色模型')),
             ListTile(
-              title: const Text('跟随会话默认'),
-              subtitle: const Text('不单独指定，使用会话绑定的供应商'),
+              title: const AppText('跟随会话默认'),
+              subtitle: const AppText('不单独指定，使用会话绑定的供应商'),
               trailing: participant.apiProfileId == null
                   ? const Icon(Icons.check)
                   : null,
@@ -227,7 +232,7 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
             if (_apiProfiles.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(16),
-                child: Text('还没有 API 供应商，请先在设置中添加'),
+                child: AppText('还没有 API 供应商，请先在设置中添加'),
               ),
           ],
         ),
@@ -251,7 +256,7 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
 
   Future<void> _add() async {
     if (_participants.length >= 3) {
-      _snack('群聊最多三位角色');
+      _snack(tr('群聊最多三位角色'));
       return;
     }
     final existing = {for (final p in _participants) p.characterId};
@@ -259,7 +264,7 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
         _characters.values.where((c) => !existing.contains(c.id)).toList()
           ..sort((a, b) => a.name.compareTo(b.name));
     if (candidates.isEmpty) {
-      _snack('没有可添加的角色');
+      _snack(tr('没有可添加的角色'));
       return;
     }
     final selected = await showModalBottomSheet<Character>(
@@ -269,7 +274,7 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
         child: ListView(
           shrinkWrap: true,
           children: [
-            const ListTile(title: Text('添加群成员')),
+            const ListTile(title: AppText('添加群成员')),
             for (final character in candidates)
               ListTile(
                 leading: CharacterAvatar(avatarPath: character.avatarPath),
@@ -312,7 +317,7 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
           children: [
             Row(
               children: [
-                Text('群成员', style: theme.textTheme.titleLarge),
+                AppText('群成员', style: theme.textTheme.titleLarge),
                 const SizedBox(width: 8),
                 Text(
                   '${_participants.length} / 3',
@@ -324,11 +329,11 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
                 TextButton.icon(
                   onPressed: _busy || _participants.length >= 3 ? null : _add,
                   icon: const Icon(Icons.person_add_alt_1, size: 18),
-                  label: const Text('添加'),
+                  label: const AppText('添加'),
                 ),
               ],
             ),
-            Text(
+            AppText(
               '点成员：下一条由 TA 回复；开关：是否参与自动轮转。',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
@@ -336,8 +341,8 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('用户发言后全员回复'),
-              subtitle: const Text('每位启用成员依次回应用户；关闭后只轮转一位'),
+              title: const AppText('用户发言后全员回复'),
+              subtitle: const AppText('每位启用成员依次回应用户；关闭后只轮转一位'),
               value: _autoReply,
               onChanged: _busy
                   ? null
@@ -345,13 +350,18 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('自动拌嘴轮数'),
-              subtitle: const Text('全员回复后，角色之间再互动 N 轮（0–3）'),
+              title: const AppText('自动拌嘴轮数'),
+              subtitle: const AppText('全员回复后，角色之间再互动 N 轮（0–3）'),
               trailing: DropdownButton<int>(
                 value: _banterRounds,
                 items: [
                   for (var i = 0; i <= 3; i++)
-                    DropdownMenuItem(value: i, child: Text('$i 轮')),
+                    DropdownMenuItem(
+                      value: i,
+                      child: Text(
+                        i == 1 ? tr('1 轮') : trArgs('{n} 轮', {'n': '$i'}),
+                      ),
+                    ),
                 ],
                 onChanged: _busy
                     ? null
@@ -391,13 +401,13 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
                         avatarPath: character?.avatarPath,
                       ),
                       title: Text(
-                        character?.name ?? '角色',
+                        character?.name ?? tr('角色'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       subtitle: Text(
-                        '${participant.enabled ? '参与轮转' : '已静音（仍可强制发言）'}'
-                        ' · ${modelName ?? '跟随会话'}',
+                        '${participant.enabled ? tr('参与轮转') : tr('已静音（仍可强制发言）')}'
+                        ' · ${modelName ?? tr('跟随会话')}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -430,22 +440,22 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
                             itemBuilder: (_) => [
                               const PopupMenuItem(
                                 value: 'model',
-                                child: Text('选择模型'),
+                                child: AppText('选择模型'),
                               ),
                               if (index > 0)
                                 const PopupMenuItem(
                                   value: 'up',
-                                  child: Text('上移'),
+                                  child: AppText('上移'),
                                 ),
                               if (index < _participants.length - 1)
                                 const PopupMenuItem(
                                   value: 'down',
-                                  child: Text('下移'),
+                                  child: AppText('下移'),
                                 ),
                               if (_participants.length > 2)
                                 const PopupMenuItem(
                                   value: 'remove',
-                                  child: Text('移除'),
+                                  child: AppText('移除'),
                                 ),
                             ],
                           ),
@@ -469,7 +479,11 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
                         },
                   icon: const Icon(Icons.forum_outlined, size: 18),
                   label: Text(
-                    '让 TA 们聊 ${_banterRounds == 0 ? 1 : _banterRounds} 轮',
+                    (_banterRounds == 0 ? 1 : _banterRounds) == 1
+                        ? tr('让 TA 们聊 1 轮')
+                        : trArgs('让 TA 们聊 {n} 轮', {
+                            'n': '${_banterRounds == 0 ? 1 : _banterRounds}',
+                          }),
                   ),
                 ),
               ),
@@ -479,7 +493,7 @@ class _GroupRosterSheetState extends ConsumerState<GroupRosterSheet> {
               width: double.infinity,
               child: FilledButton(
                 onPressed: () => Navigator.pop(context, _changed),
-                child: const Text('完成'),
+                child: const AppText('完成'),
               ),
             ),
           ],

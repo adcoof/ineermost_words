@@ -1,6 +1,10 @@
 /// 角色版本历史：查看自动快照、恢复或删除。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_language.dart';
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -52,14 +56,16 @@ class _CharacterVersionPageState extends ConsumerState<CharacterVersionPage> {
   Widget build(BuildContext context) {
     final versions = _versions;
     return Scaffold(
-      appBar: AppBar(title: Text('${widget.characterName} · 版本历史')),
+      appBar: AppBar(
+        title: Text(trArgs('{name} · 版本历史', {'name': widget.characterName})),
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : (versions == null || versions.isEmpty)
           ? const Center(
               child: Padding(
                 padding: EdgeInsets.all(32),
-                child: Text(
+                child: AppText(
                   '还没有版本记录。\n保存角色后会自动生成快照，每角色最多保留 20 条。\n立绘不参与版本回滚。',
                   textAlign: TextAlign.center,
                 ),
@@ -78,7 +84,7 @@ class _CharacterVersionPageState extends ConsumerState<CharacterVersionPage> {
                     isThreeLine: true,
                     title: Text(
                       version.snapshotName.isEmpty
-                          ? '未命名版本'
+                          ? tr('未命名版本')
                           : version.snapshotName,
                     ),
                     subtitle: Column(
@@ -86,13 +92,19 @@ class _CharacterVersionPageState extends ConsumerState<CharacterVersionPage> {
                       children: [
                         const SizedBox(height: 2),
                         Text(
-                          '${_triggerLabel(version.trigger)} · '
-                          '${_formatTime(version.createdAtMs)}',
+                          trArgs('{trigger} · {time}', {
+                            'trigger': _triggerLabel(version.trigger),
+                            'time': _formatTime(version.createdAtMs),
+                          }),
                         ),
                         Text(
                           changed.isEmpty
-                              ? '与当前内容一致'
-                              : '变更：${changed.join('、')}',
+                              ? tr('与当前内容一致')
+                              : trArgs('变更：{fields}', {
+                                  'fields': changed.join(
+                                    AppLanguageState.isEnglish ? ', ' : '、',
+                                  ),
+                                }),
                         ),
                       ],
                     ),
@@ -103,9 +115,12 @@ class _CharacterVersionPageState extends ConsumerState<CharacterVersionPage> {
                         if (action == 'delete') _delete(version);
                       },
                       itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'view', child: Text('查看快照')),
-                        PopupMenuItem(value: 'restore', child: Text('恢复此版本')),
-                        PopupMenuItem(value: 'delete', child: Text('删除此版本')),
+                        PopupMenuItem(value: 'view', child: AppText('查看快照')),
+                        PopupMenuItem(
+                          value: 'restore',
+                          child: AppText('恢复此版本'),
+                        ),
+                        PopupMenuItem(value: 'delete', child: AppText('删除此版本')),
                       ],
                     ),
                     onTap: () => _showSnapshot(version),
@@ -127,19 +142,19 @@ class _CharacterVersionPageState extends ConsumerState<CharacterVersionPage> {
       if (currentValue != value) changed.add(label);
     }
 
-    check('名字', current.name, snap['name']);
-    check('描述', current.description, snap['description']);
-    check('性格', current.personality, snap['personality']);
-    check('场景', current.scenario, snap['scenario']);
-    check('开场白', current.firstMessage, snap['firstMessage']);
-    check('对话示例', current.exampleDialogue, snap['exampleDialogue']);
+    check(tr('名字'), current.name, snap['name']);
+    check(tr('描述'), current.description, snap['description']);
+    check(tr('性格'), current.personality, snap['personality']);
+    check(tr('场景'), current.scenario, snap['scenario']);
+    check(tr('开场白'), current.firstMessage, snap['firstMessage']);
+    check(tr('对话示例'), current.exampleDialogue, snap['exampleDialogue']);
     if (jsonEncode(current.alternateGreetings) !=
         jsonEncode(snap['alternateGreetings'] ?? const [])) {
-      changed.add('备用开场白');
+      changed.add(tr('备用开场白'));
     }
     if (jsonEncode(current.profile.toJson()) !=
         jsonEncode(snap['profile'] ?? const {})) {
-      changed.add('档案');
+      changed.add(tr('档案'));
     }
     return changed;
   }
@@ -151,8 +166,8 @@ class _CharacterVersionPageState extends ConsumerState<CharacterVersionPage> {
       builder: (context) => AlertDialog(
         title: Text(
           version.snapshotName.isEmpty
-              ? '版本快照'
-              : '版本快照 · ${version.snapshotName}',
+              ? tr('版本快照')
+              : trArgs('版本快照 · {name}', {'name': version.snapshotName}),
         ),
         content: SizedBox(
           width: double.maxFinite,
@@ -161,14 +176,14 @@ class _CharacterVersionPageState extends ConsumerState<CharacterVersionPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('关闭'),
+            child: const AppText('关闭'),
           ),
           FilledButton(
             onPressed: () {
               Navigator.pop(context);
               _restore(version);
             },
-            child: const Text('恢复此版本'),
+            child: const AppText('恢复此版本'),
           ),
         ],
       ),
@@ -179,31 +194,31 @@ class _CharacterVersionPageState extends ConsumerState<CharacterVersionPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('恢复这个版本？'),
-        content: const Text(
+        title: const AppText('恢复这个版本？'),
+        content: const AppText(
           '会覆盖角色当前的文本档案（立绘不恢复），并先把当前状态存为一条快照。'
           '编辑页未保存的修改也会丢失。',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
+            child: const AppText('取消'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('恢复'),
+            child: const AppText('恢复'),
           ),
         ],
       ),
     );
     if (ok != true) return;
-    final restored =
-        await ref.read(characterRepositoryProvider).restoreVersion(version.id);
+    final restored = await ref
+        .read(characterRepositoryProvider)
+        .restoreVersion(version.id);
     if (!mounted) return;
     if (!restored) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('恢复失败：角色可能已删除或快照已损坏')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: AppText('恢复失败：角色可能已删除或快照已损坏')));
       return;
     }
     Navigator.of(context).pop(true);
@@ -213,16 +228,16 @@ class _CharacterVersionPageState extends ConsumerState<CharacterVersionPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('删除这条版本快照？'),
-        content: const Text('删除后无法恢复；不会影响角色当前内容。'),
+        title: const AppText('删除这条版本快照？'),
+        content: const AppText('删除后无法恢复；不会影响角色当前内容。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
+            child: const AppText('取消'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('删除'),
+            child: const AppText('删除'),
           ),
         ],
       ),
@@ -233,10 +248,10 @@ class _CharacterVersionPageState extends ConsumerState<CharacterVersionPage> {
   }
 
   String _triggerLabel(String trigger) => switch (trigger) {
-    'save' => '自动保存',
-    'manual' => '手动保存',
-    'restore' => '恢复前快照',
-    'import' => '导入',
+    'save' => tr('自动保存'),
+    'manual' => tr('手动保存'),
+    'restore' => tr('恢复前快照'),
+    'import' => tr('导入'),
     _ => trigger,
   };
 

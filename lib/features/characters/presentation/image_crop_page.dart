@@ -3,6 +3,9 @@
 /// 选图字节进、裁剪后 JPEG 字节出；crop_your_image 纯 Flutter 实现。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'dart:typed_data';
 
 import 'package:crop_your_image/crop_your_image.dart';
@@ -38,7 +41,7 @@ class _ImageCropPageState extends State<ImageCropPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.title),
+        title: Text(tr(widget.title)),
         actions: [
           TextButton(
             onPressed: (!_ready || _cropping)
@@ -47,7 +50,7 @@ class _ImageCropPageState extends State<ImageCropPage> {
                     setState(() => _cropping = true);
                     _controller.crop();
                   },
-            child: const Text('完成'),
+            child: const AppText('完成'),
           ),
           const SizedBox(width: 8),
         ],
@@ -78,7 +81,7 @@ class _ImageCropPageState extends State<ImageCropPage> {
           } else {
             setState(() => _cropping = false);
             ScaffoldMessenger.of(context)
-                .showSnackBar(const SnackBar(content: Text('裁剪失败，请换一张图片')));
+                .showSnackBar(const SnackBar(content: AppText('裁剪失败，请换一张图片')));
           }
         },
       ),

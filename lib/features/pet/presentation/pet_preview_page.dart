@@ -1,6 +1,10 @@
 /// 桌宠试衣间：大预览 + 手动触发表情/动作 + 进入映射编辑。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'package:flutter/material.dart';
 
 import '../data/pet_controller_webview.dart';
@@ -52,11 +56,14 @@ class _PetPreviewPageState extends State<PetPreviewPage> {
         actions: [
           TextButton.icon(
             icon: const Icon(Icons.tune),
-            label: const Text('映射编辑'),
+            label: const AppText('映射编辑'),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) =>
-                    MappingEditorPage(model: model, repo: widget.repo, controller: _controller),
+                builder: (_) => MappingEditorPage(
+                  model: model,
+                  repo: widget.repo,
+                  controller: _controller,
+                ),
               ),
             ),
           ),
@@ -69,21 +76,27 @@ class _PetPreviewPageState extends State<PetPreviewPage> {
               children: [
                 Positioned.fill(
                   child: PetWebView(
-                      controller: _controller,
-                      entryJsonPath: model.entryJsonPath),
+                    controller: _controller,
+                    entryJsonPath: model.entryJsonPath,
+                  ),
                 ),
                 if (_lastError != null)
                   Positioned(
-                    left: 8, right: 8, top: 8,
+                    left: 8,
+                    right: 8,
+                    top: 8,
                     child: Material(
                       color: Theme.of(context).colorScheme.errorContainer,
                       child: Padding(
                         padding: const EdgeInsets.all(8),
-                        child: Text('加载错误：$_lastError',
-                            style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onErrorContainer)),
+                        child: Text(
+                          trArgs('加载错误：{error}', {'error': _lastError!}),
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onErrorContainer,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -94,8 +107,10 @@ class _PetPreviewPageState extends State<PetPreviewPage> {
           _buildControls(context),
           const Padding(
             padding: EdgeInsets.only(bottom: 8, top: 2),
-            child: Text('Powered by Live2D Cubism SDK',
-                style: TextStyle(fontSize: 11, color: Colors.grey)),
+            child: Text(
+              'Powered by Live2D Cubism SDK',
+              style: TextStyle(fontSize: 11, color: Colors.grey),
+            ),
           ),
         ],
       ),
@@ -111,20 +126,23 @@ class _PetPreviewPageState extends State<PetPreviewPage> {
         children: [
           OutlinedButton.icon(
             icon: const Icon(Icons.refresh),
-            label: const Text('复位表情'),
-            onPressed: () =>
-                _controller.executeReset(),
+            label: const AppText('复位表情'),
+            onPressed: () => _controller.executeReset(),
           ),
           FilledButton.tonalIcon(
             icon: const Icon(Icons.mood),
-            label: Text('表情（${model.expressions.length}）'),
+            label: Text(
+              trArgs('表情（{n}）', {'n': '${model.expressions.length}'}),
+            ),
             onPressed: model.expressions.isEmpty
                 ? null
                 : () => _pickExpression(context),
           ),
           FilledButton.tonalIcon(
             icon: const Icon(Icons.directions_run),
-            label: Text('动作（${model.motionGroups.length} 组）'),
+            label: Text(
+              trArgs('动作（{n} 组）', {'n': '${model.motionGroups.length}'}),
+            ),
             onPressed: model.motionGroups.isEmpty
                 ? null
                 : () => _pickMotion(context),
@@ -141,10 +159,7 @@ class _PetPreviewPageState extends State<PetPreviewPage> {
         child: Wrap(
           children: [
             for (final e in model.expressions)
-              ListTile(
-                title: Text(e),
-                onTap: () => Navigator.pop(context, e),
-              ),
+              ListTile(title: Text(e), onTap: () => Navigator.pop(context, e)),
           ],
         ),
       ),
@@ -170,7 +185,12 @@ class _PetPreviewPageState extends State<PetPreviewPage> {
               ListTile(
                 leading: const Icon(Icons.play_circle_outline),
                 title: Text('${e.key} · ${e.value + 1}'),
-                subtitle: Text('${e.key} 组第 ${e.value + 1} 个动作'),
+                subtitle: Text(
+                  trArgs('{group} 组第 {n} 个动作', {
+                    'group': e.key,
+                    'n': '${e.value + 1}',
+                  }),
+                ),
                 onTap: () => Navigator.pop(context, e),
               ),
           ],
@@ -179,7 +199,8 @@ class _PetPreviewPageState extends State<PetPreviewPage> {
     );
     if (selected != null) {
       await _controller.execute(
-          PetCommand.motion(selected.key, index: selected.value));
+        PetCommand.motion(selected.key, index: selected.value),
+      );
     }
   }
 }
@@ -190,8 +211,11 @@ extension on PetControllerWebview {
       case PetCommandType.setExpression:
         await setExpression(command.expressionId);
       case PetCommandType.startMotion:
-        await startMotion(command.motionGroup,
-            index: command.motionIndex, priority: command.priority);
+        await startMotion(
+          command.motionGroup,
+          index: command.motionIndex,
+          priority: command.priority,
+        );
       case PetCommandType.setLipSync:
         await setLipSync(command.lipSyncValue);
     }

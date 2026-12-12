@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 
 import 'package:ai_roleplay_chat/data/local/app_database.dart';
+import 'package:ai_roleplay_chat/features/characters/application/memory_doc.dart';
 import 'package:ai_roleplay_chat/features/characters/data/character_repository.dart';
 import 'package:ai_roleplay_chat/features/characters/domain/character.dart';
 import 'package:ai_roleplay_chat/features/chat/application/memory_summarizer.dart';
@@ -115,22 +116,26 @@ void main() {
     for (var i = 0; i < n; i++) {
       seq++;
       final last = i == n - 1 && imageSummary != null;
-      await db.into(db.messages).insert(
-        MessagesCompanion(
-          id: Value('m${seq}_$convId'),
-          conversationId: Value(convId),
-          role: Value(i.isEven ? ChatRole.user.wire : ChatRole.assistant.wire),
-          content: Value(last ? '' : '$tag$i句'),
-          rawContent: Value(last ? '' : '$tag$i句'),
-          imageSummary: Value(last ? imageSummary : ''),
-          status: Value(MessageStatus.done.wire),
-          createdAt: Value(
-            at == null
-                ? DateTime(2026, 1, 1, startHour, i)
-                : at.add(Duration(minutes: i)),
-          ),
-        ),
-      );
+      await db
+          .into(db.messages)
+          .insert(
+            MessagesCompanion(
+              id: Value('m${seq}_$convId'),
+              conversationId: Value(convId),
+              role: Value(
+                i.isEven ? ChatRole.user.wire : ChatRole.assistant.wire,
+              ),
+              content: Value(last ? '' : '$tag$i句'),
+              rawContent: Value(last ? '' : '$tag$i句'),
+              imageSummary: Value(last ? imageSummary : ''),
+              status: Value(MessageStatus.done.wire),
+              createdAt: Value(
+                at == null
+                    ? DateTime(2026, 1, 1, startHour, i)
+                    : at.add(Duration(minutes: i)),
+              ),
+            ),
+          );
     }
   }
 
@@ -195,10 +200,7 @@ void main() {
     expect(facts, hasLength(1));
     expect(facts.single.fact, '用户喜欢草莓');
     expect(facts.single.occurredAt, DateTime(2026, 1, 1));
-    expect(
-      (await characterRepo.getMemoryCursors('ch1'))[conv.id],
-      isNotNull,
-    );
+    expect((await characterRepo.getMemoryCursors('ch1'))[conv.id], isNotNull);
 
     final user = api.lastMessages!.last;
     expect(user.role, 'user');
@@ -284,10 +286,7 @@ void main() {
     );
 
     await expectLater(
-      summarizer.maybeUpdateMemory(
-        conversationId: conv.id,
-        characterId: 'ch1',
-      ),
+      summarizer.maybeUpdateMemory(conversationId: conv.id, characterId: 'ch1'),
       completes,
     );
     expect(api.calls, 2); // 首次 + 补跑一次
@@ -312,10 +311,7 @@ void main() {
     );
 
     expect(api.calls, 2);
-    expect(
-      (await characterRepo.getMemory('ch1')).summary,
-      contains('记得：喜欢草莓'),
-    );
+    expect((await characterRepo.getMemory('ch1')).summary, contains('记得：喜欢草莓'));
   });
 
   test('同角色并发：in-flight 期间第二次被挂起，不并发打 API', () async {
@@ -342,10 +338,7 @@ void main() {
 
     api.gate!.complete();
     await first;
-    expect(
-      (await characterRepo.getMemory('ch1')).summary,
-      contains('喜欢草莓'),
-    );
+    expect((await characterRepo.getMemory('ch1')).summary, contains('喜欢草莓'));
   });
 
   test('多会话：一次整理聚合两个会话，各自游标推进', () async {
@@ -455,7 +448,7 @@ void main() {
     expect(facts.single.fact, '用户喜欢草莓');
   });
 
-  test('超长记忆按节丢弃，不劈开半句', () async {
+  test('记忆完整保存；仅注入提示词时按预算按节裁剪', () async {
     await newCharacter();
     final conv = await chatRepo.createConversation(
       apiProfileId: 'p1',
@@ -473,11 +466,40 @@ void main() {
       characterId: 'ch1',
     );
 
+    // 查看页读取的库内正文完整保留两节。
     final summary = (await characterRepo.getMemory('ch1')).summary;
-    expect(summary.length, lessThanOrEqualTo(kMemorySummaryMaxChars));
     expect(summary, contains('小节一'));
-    expect(summary, isNot(contains('小节二')));
-    expect(summary.endsWith('。'), isTrue);
+    expect(summary, contains('小节二'));
+
+    // 注入提示词的副本才按 800 字预算丢弃后续小节，且不劈开半句。
+    final promptDoc = truncateMemoryDoc(summary, kMemorySummaryPromptMaxChars);
+    expect(promptDoc.length, lessThanOrEqualTo(kMemorySummaryPromptMaxChars));
+    expect(promptDoc, contains('小节一'));
+    expect(promptDoc, isNot(contains('小节二')));
+    expect(promptDoc.endsWith('。'), isTrue);
+  });
+
+  test('长期事实不再在 40 字处硬切，完整保存', () async {
+    await newCharacter();
+    final conv = await chatRepo.createConversation(
+      apiProfileId: 'p1',
+      characterId: 'ch1',
+    );
+    await insertDone(conv.id, kMemoryUpdateThreshold);
+    const fact = '用户和角色一起去关山游玩，在山顶看了日出，约好下次还来，并且带上了相机拍了很多照片';
+    expect(fact.runes.length, greaterThan(40));
+    api.outputOverride =
+        '## 近期\n【01-01】去关山\n'
+        '## 新事实\n[2026-01-01] $fact\n'
+        '## 对用户的了解\n用户很爱聊天';
+
+    await summarizer.maybeUpdateMemory(
+      conversationId: conv.id,
+      characterId: 'ch1',
+    );
+
+    final facts = await characterRepo.getMemoryFacts('ch1');
+    expect(facts.single.fact, fact);
   });
 
   test('角色已删：直接返回，不调 API 不写库', () async {

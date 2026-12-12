@@ -1,6 +1,8 @@
 /// 与角色开一场新会话的共享流程（角色页与会话页复用）。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,9 +22,8 @@ Future<void> startChatWithCharacter(
   final profile = await profileRepo.getDefault();
   if (profile == null) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先在设置中添加 API 供应商配置')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: AppText('请先在设置中添加 API 供应商配置')));
     }
     return;
   }

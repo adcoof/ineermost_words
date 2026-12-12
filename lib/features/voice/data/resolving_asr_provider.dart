@@ -4,6 +4,8 @@
 /// stop/cancel 之后的错误直接上报，避免松手后再开一路僵尸识别会话。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
 import '../../../core/errors/app_exception.dart';
 import '../domain/asr_provider.dart';
 import 'mimo_asr_provider.dart';
@@ -121,7 +123,9 @@ class ResolvingAsrProvider implements AsrProvider {
     try {
       await secondary.start(callbacks);
     } catch (e) {
-      callbacks.onError(e is AppException ? e : UnknownException('识别启动失败', e));
+      callbacks.onError(
+        e is AppException ? e : UnknownException(tr('识别启动失败'), e),
+      );
     }
   }
 

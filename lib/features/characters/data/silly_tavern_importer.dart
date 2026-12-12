@@ -152,8 +152,7 @@ class SillyTavernImporter {
     Uint8List? pngBytes,
     String? keyword,
   }) {
-    final cleaned =
-        jsonText.startsWith('﻿') ? jsonText.substring(1) : jsonText;
+    final cleaned = jsonText.startsWith('﻿') ? jsonText.substring(1) : jsonText;
     final Object? decoded;
     try {
       decoded = jsonDecode(cleaned);
@@ -167,16 +166,12 @@ class SillyTavernImporter {
     // V2/V3：正文在 data 下；否则视为扁平结构。
     final dataRaw = root['data'];
     final hasWrapper = dataRaw is Map;
-    final data = hasWrapper
-        ? Map<String, dynamic>.from(dataRaw)
-        : root;
+    final data = hasWrapper ? Map<String, dynamic>.from(dataRaw) : root;
 
     final spec = _str(root['spec']);
     final format = _formatOf(spec, hasWrapper, keyword);
     final warnings = <String>[];
-    if (spec.isNotEmpty &&
-        spec != 'chara_card_v2' &&
-        spec != 'chara_card_v3') {
+    if (spec.isNotEmpty && spec != 'chara_card_v2' && spec != 'chara_card_v3') {
       warnings.add('未知 spec「$spec」，按 ${format.toUpperCase()} 解析');
     }
 
@@ -337,7 +332,8 @@ class SillyTavernImporter {
       final keys = _strList(entry['keys'] ?? entry['key']);
       if (content.isEmpty || keys.isEmpty) continue;
       final positionRaw = entry['position'];
-      final position = positionRaw == 1 ||
+      final position =
+          positionRaw == 1 ||
               positionRaw == 'after' ||
               positionRaw == 'after_char'
           ? 'after'
@@ -415,7 +411,8 @@ class SillyTavernImporter {
     String? ccv3Json;
     var offset = 8;
     while (offset + 8 <= bytes.length) {
-      final length = (bytes[offset] << 24) |
+      final length =
+          (bytes[offset] << 24) |
           (bytes[offset + 1] << 16) |
           (bytes[offset + 2] << 8) |
           bytes[offset + 3];
@@ -427,12 +424,17 @@ class SillyTavernImporter {
         throw const ParseException('角色卡数据块过大，无法导入');
       }
 
-      final type = String.fromCharCodes(bytes.sublist(typeStart, typeStart + 4));
+      final type = String.fromCharCodes(
+        bytes.sublist(typeStart, typeStart + 4),
+      );
       if (type == 'tEXt') {
         final data = Uint8List.sublistView(bytes, dataStart, dataEnd);
         final nul = data.indexOf(0);
         if (nul > 0) {
-          final keyword = ascii.decode(data.sublist(0, nul), allowInvalid: true);
+          final keyword = ascii.decode(
+            data.sublist(0, nul),
+            allowInvalid: true,
+          );
           if (keyword == 'chara' || keyword == 'ccv3') {
             final b64 = latin1.decode(data.sublist(nul + 1));
             final cleaned = b64.replaceAll(RegExp(r'\s'), '');

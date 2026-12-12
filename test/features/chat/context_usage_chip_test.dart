@@ -68,7 +68,9 @@ void main() {
   });
 
   testWidgets('超过 90% 显示红色，70%~90% 显示琥珀色', (tester) async {
-    await tester.pumpWidget(host(usage(history: 3500))); // 4400/4096 > 90%，显示封顶 100%
+    await tester.pumpWidget(
+      host(usage(history: 3500)),
+    ); // 4400/4096 > 90%，显示封顶 100%
     final red = tester.widget<Text>(find.text('上下文 100%'));
     expect(red.style?.color, const Color(0xFFE5484D));
 

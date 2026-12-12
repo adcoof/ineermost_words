@@ -249,13 +249,14 @@ class LanguageProfile {
     this.taboos = '',
   });
 
-  factory LanguageProfile.fromJson(Map<String, dynamic> json) => LanguageProfile(
-    tone: _readStr(json, 'tone'),
-    habits: _readStr(json, 'habits'),
-    verbalTics: _readStr(json, 'verbalTics'),
-    commonPhrases: _readStr(json, 'commonPhrases'),
-    taboos: _readStr(json, 'taboos'),
-  );
+  factory LanguageProfile.fromJson(Map<String, dynamic> json) =>
+      LanguageProfile(
+        tone: _readStr(json, 'tone'),
+        habits: _readStr(json, 'habits'),
+        verbalTics: _readStr(json, 'verbalTics'),
+        commonPhrases: _readStr(json, 'commonPhrases'),
+        taboos: _readStr(json, 'taboos'),
+      );
 
   Map<String, dynamic> toJson() => _compact({
     'tone': tone,

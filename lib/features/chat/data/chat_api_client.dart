@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
@@ -216,11 +217,14 @@ class OpenAiChatApiClient implements ChatApiClient {
   final Dio _dio;
 
   OpenAiChatApiClient({Dio? dio})
-      : _dio = dio ??
-            Dio(BaseOptions(
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
               connectTimeout: const Duration(seconds: 15),
               receiveTimeout: const Duration(seconds: 120),
-            ));
+            ),
+          );
 
   /// 拼接 baseUrl 与 /chat/completions，容忍用户多写/漏写 /v1 与尾斜杠。
   static String completionsUrl(String baseUrl) {
@@ -328,8 +332,7 @@ class OpenAiChatApiClient implements ChatApiClient {
 
     // 零正文且没有 [DONE]：用缓存再试一次整包 JSON。
     if (!sawContent && !sawDone && toolAcc.isEmpty) {
-      final text =
-          utf8.decode(tee.takeBytes(), allowMalformed: true).trim();
+      final text = utf8.decode(tee.takeBytes(), allowMalformed: true).trim();
       if (text.isNotEmpty) {
         final delta = _parseCompletionJson(text);
         if (delta != null) yield delta;
@@ -363,7 +366,8 @@ class OpenAiChatApiClient implements ChatApiClient {
     final headers = <String, dynamic>{
       'Content-Type': 'application/json',
       'Accept': 'text/event-stream',
-      if (profile.apiKey.isNotEmpty) 'Authorization': 'Bearer ${profile.apiKey}',
+      if (profile.apiKey.isNotEmpty)
+        'Authorization': 'Bearer ${profile.apiKey}',
       ..._extraHeaders(profile),
     };
 
@@ -421,15 +425,16 @@ class OpenAiChatApiClient implements ChatApiClient {
     String? reasoning;
     if (delta is Map) {
       content = _extractText(delta['content']);
-      reasoning = _extractText(delta['reasoning_content']) ??
+      reasoning =
+          _extractText(delta['reasoning_content']) ??
           _extractText(delta['reasoning']);
     }
     // 部分兼容实现把文本放在 message.content。
     if (content == null && first['message'] is Map) {
       final m = first['message'] as Map;
       content = _extractText(m['content']);
-      reasoning ??= _extractText(m['reasoning_content']) ??
-          _extractText(m['reasoning']);
+      reasoning ??=
+          _extractText(m['reasoning_content']) ?? _extractText(m['reasoning']);
     }
     // 老式 completions：choices[0].text。
     content ??= _extractText(first['text']);
@@ -469,7 +474,8 @@ class OpenAiChatApiClient implements ChatApiClient {
     final message = first['message'];
     if (message is Map) {
       content = _extractText(message['content']);
-      reasoning = _extractText(message['reasoning_content']) ??
+      reasoning =
+          _extractText(message['reasoning_content']) ??
           _extractText(message['reasoning']);
     }
     content ??= _extractText(first['text']);
@@ -494,7 +500,7 @@ class OpenAiChatApiClient implements ChatApiClient {
     if (kDebugMode) {
       debugPrint('[chat_api] error frame: ${_clip(raw)}');
     }
-    final msg = error['message']?.toString() ?? '服务端返回错误';
+    final msg = error['message']?.toString() ?? tr('服务端返回错误');
     final code = error['code']?.toString();
     if (code == 'invalid_api_key' || code == 'authentication_error') {
       throw AuthException(msg);
@@ -523,10 +529,7 @@ class _ToolCallAcc {
   final StringBuffer arguments = StringBuffer();
 }
 
-void _mergeToolDeltas(
-  Map<int, _ToolCallAcc> acc,
-  List<ToolCallDelta> deltas,
-) {
+void _mergeToolDeltas(Map<int, _ToolCallAcc> acc, List<ToolCallDelta> deltas) {
   for (final delta in deltas) {
     final target = acc.putIfAbsent(delta.index, _ToolCallAcc.new);
     final id = delta.id;
@@ -539,10 +542,7 @@ void _mergeToolDeltas(
 }
 
 /// 把累积结果收束成一条 [ChatDelta]；无工具调用时返回 null。
-ChatDelta? _flushToolCalls(
-  Map<int, _ToolCallAcc> acc,
-  String? finishReason,
-) {
+ChatDelta? _flushToolCalls(Map<int, _ToolCallAcc> acc, String? finishReason) {
   if (acc.isEmpty) return null;
   final indexes = acc.keys.toList()..sort();
   final calls = <ApiToolCall>[];
@@ -647,24 +647,24 @@ AppException mapDioException(DioException e) {
     switch (status) {
       case 401:
       case 403:
-        return AuthException('鉴权失败：$msg');
+        return AuthException(trArgs('鉴权失败：{msg}', {'msg': msg}));
       case 429:
-        return RateLimitException('请求过于频繁：$msg');
+        return RateLimitException(trArgs('请求过于频繁：{msg}', {'msg': msg}));
       case >= 500:
-        return ServerException('服务端错误：$msg', e, status);
+        return ServerException(trArgs('服务端错误：{msg}', {'msg': msg}), e, status);
       default:
-        return ServerException('请求失败：$msg', e, status);
+        return ServerException(trArgs('请求失败：{msg}', {'msg': msg}), e, status);
     }
   }
   switch (e.type) {
     case DioExceptionType.connectionTimeout:
     case DioExceptionType.sendTimeout:
     case DioExceptionType.receiveTimeout:
-      return NetworkException('网络超时，请检查网络或接口地址', e);
+      return NetworkException(tr('网络超时，请检查网络或接口地址'), e);
     case DioExceptionType.connectionError:
-      return NetworkException('无法连接服务器，请检查网络或接口地址', e);
+      return NetworkException(tr('无法连接服务器，请检查网络或接口地址'), e);
     default:
-      return UnknownException('未知网络错误', e);
+      return UnknownException(tr('未知网络错误'), e);
   }
 }
 
@@ -702,24 +702,29 @@ extension StreamHttpStatus on Response<ResponseBody> {
       }
       bodyText = utf8.decode(chunks, allowMalformed: true);
     } catch (_) {}
-    final msg = _serverMessage(Response(requestOptions: requestOptions, data: bodyText)) ??
+    final msg =
+        _serverMessage(
+          Response(requestOptions: requestOptions, data: bodyText),
+        ) ??
         'HTTP $status';
     if (toolsRequested && (status == 400 || status == 422)) {
       final lower = (bodyText ?? '').toLowerCase();
       if (lower.contains('tool') ||
           lower.contains('function') ||
           lower.contains('function_call')) {
-        throw AgentToolsUnsupportedException('当前模型不支持工具调用：$msg');
+        throw AgentToolsUnsupportedException(
+          trArgs('当前模型不支持工具调用：{msg}', {'msg': msg}),
+        );
       }
     }
     switch (status) {
       case 401:
       case 403:
-        throw AuthException('鉴权失败：$msg');
+        throw AuthException(trArgs('鉴权失败：{msg}', {'msg': msg}));
       case 429:
-        throw RateLimitException('请求过于频繁：$msg');
+        throw RateLimitException(trArgs('请求过于频繁：{msg}', {'msg': msg}));
       default:
-        throw ServerException('请求失败：$msg', null, status);
+        throw ServerException(trArgs('请求失败：{msg}', {'msg': msg}), null, status);
     }
   }
 }

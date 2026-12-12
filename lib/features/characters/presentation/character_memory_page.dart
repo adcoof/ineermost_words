@@ -6,6 +6,11 @@
 /// 入口：聊天页标题头像点击 / 角色编辑页入口。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_language.dart';
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -54,8 +59,27 @@ List<DocSection> parseDocSections(String doc) {
 
 String _fmtShort(DateTime t) {
   final l = t.toLocal();
-  return '${l.month}月${l.day}日 ${l.hour.toString().padLeft(2, '0')}:'
+  final time =
+      '${l.hour.toString().padLeft(2, '0')}:'
       '${l.minute.toString().padLeft(2, '0')}';
+  if (AppLanguageState.isEnglish) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${months[l.month - 1]} ${l.day}, $time';
+  }
+  return '${l.month}月${l.day}日 $time';
 }
 
 String _fmtDate(DateTime t) {
@@ -120,9 +144,9 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
   }
 
   String get _currentDocTitle => switch (_tab) {
-    1 => '${widget.characterName}的长期记忆',
-    2 => '${widget.characterName}眼中的你',
-    _ => '${widget.characterName}的记忆',
+    1 => trArgs('{name}的长期记忆', {'name': widget.characterName}),
+    2 => trArgs('{name}眼中的你', {'name': widget.characterName}),
+    _ => trArgs('{name}的记忆', {'name': widget.characterName}),
   };
 
   String get _currentDoc => switch (_tab) {
@@ -131,9 +155,8 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
     _ => _memoryDoc,
   };
 
-  String get _factsDoc => _facts
-      .map((f) => '${_fmtDate(f.occurredAt)} · ${f.fact}')
-      .join('\n');
+  String get _factsDoc =>
+      _facts.map((f) => '${_fmtDate(f.occurredAt)} · ${f.fact}').join('\n');
 
   Future<void> _exportPng() async {
     if (_currentDoc.trim().isEmpty) return;
@@ -147,7 +170,7 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
     final sections = _tab == 1
         ? <DocSection>[
             (
-              heading: '长期记忆',
+              heading: tr('长期记忆'),
               body: _facts
                   .map((f) => '${_fmtDate(f.occurredAt)} · ${f.fact}')
                   .join('\n'),
@@ -155,10 +178,7 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
           ]
         : parseDocSections(_currentDoc);
     final dir = await getTemporaryDirectory();
-    final file = p.join(
-      dir.path,
-      'mem_${widget.characterId}_$_tab.docx',
-    );
+    final file = p.join(dir.path, 'mem_${widget.characterId}_$_tab.docx');
     await writeSimpleDocx(
       File(file),
       title: _currentDocTitle,
@@ -173,16 +193,21 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('删除这条长期记忆？'),
-        content: Text('${_fmtDate(fact.occurredAt)} · ${fact.fact}\n\n删除后无法恢复。'),
+        title: const AppText('删除这条长期记忆？'),
+        content: Text(
+          trArgs('{date} · {fact}\n\n删除后无法恢复。', {
+            'date': _fmtDate(fact.occurredAt),
+            'fact': fact.fact,
+          }),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
+            child: const AppText('取消'),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('删除'),
+            child: const AppText('删除'),
           ),
         ],
       ),
@@ -197,20 +222,20 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('角色记忆'),
+        title: const AppText('角色记忆'),
         actions: [
           IconButton(
-            tooltip: '刷新',
+            tooltip: tr('刷新'),
             icon: const Icon(Icons.refresh),
             onPressed: _load,
           ),
           IconButton(
-            tooltip: '导出图片',
+            tooltip: tr('导出图片'),
             icon: const Icon(Icons.image_outlined),
             onPressed: _currentDoc.trim().isEmpty ? null : _exportPng,
           ),
           IconButton(
-            tooltip: '导出 Word',
+            tooltip: tr('导出 Word'),
             icon: const Icon(Icons.description_outlined),
             onPressed: _currentDoc.trim().isEmpty ? null : _exportDocx,
           ),
@@ -218,60 +243,61 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
       ),
       body: !_loaded
           ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-                  child: SegmentedButton<int>(
-                    segments: const [
-                      ButtonSegment(value: 0, label: Text('角色记忆')),
-                      ButtonSegment(value: 1, label: Text('长期记忆')),
-                      ButtonSegment(value: 2, label: Text('TA眼中的你')),
-                    ],
-                    selected: {_tab},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (s) => setState(() => _tab = s.first),
-                  ),
-                ),
-                if (_error != null)
+          : SafeArea(
+              top: false,
+              child: Column(
+                children: [
                   Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      _error!,
-                      style: TextStyle(fontSize: 12, color: scheme.error),
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                    child: SegmentedButton<int>(
+                      segments: const [
+                        ButtonSegment(value: 0, label: AppText('角色记忆')),
+                        ButtonSegment(value: 1, label: AppText('长期记忆')),
+                        ButtonSegment(value: 2, label: AppText('TA眼中的你')),
+                      ],
+                      selected: {_tab},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (s) => setState(() => _tab = s.first),
                     ),
-                  )
-                else if (_tab == 0 && _updatedAt != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      '上次整理 ${_fmtShort(_updatedAt!)}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: scheme.onSurface.withValues(alpha: 0.45),
+                  ),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        tr(_error!),
+                        style: TextStyle(fontSize: 12, color: scheme.error),
+                      ),
+                    )
+                  else if (_tab == 0 && _updatedAt != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        trArgs('上次整理 {time}', {'time': _fmtShort(_updatedAt!)}),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurface.withValues(alpha: 0.45),
+                        ),
+                      ),
+                    )
+                  else if (_tab == 1)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        trArgs('共 {n} 条 · 长按可删除', {'n': '${_facts.length}'}),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurface.withValues(alpha: 0.45),
+                        ),
                       ),
                     ),
-                  )
-                else if (_tab == 1)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      '共 ${_facts.length} 条 · 长按可删除',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: scheme.onSurface.withValues(alpha: 0.45),
-                      ),
+                  Expanded(
+                    child: RefreshIndicator(
+                      onRefresh: _load,
+                      child: _tab == 1 ? _buildFacts() : _memoryDocView(),
                     ),
                   ),
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: _load,
-                    child: _tab == 1
-                        ? _buildFacts()
-                        : _memoryDocView(),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
     );
   }
@@ -342,6 +368,7 @@ class _EmptyHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final what = isUserDoc ? tr('TA 对你的认识') : tr('跨会话的记忆');
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -355,7 +382,7 @@ class _EmptyHint extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              customText ?? (isUserDoc ? '还没有对你的了解' : '还没有记忆'),
+              tr(customText ?? (isUserDoc ? '还没有对你的了解' : '还没有记忆')),
               style: TextStyle(
                 fontSize: 15,
                 color: scheme.onSurface.withValues(alpha: 0.6),
@@ -363,8 +390,7 @@ class _EmptyHint extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '和 TA 聊上几轮后，这里会自动整理出'
-              '${isUserDoc ? 'TA 对你的认识' : '跨会话的记忆'}',
+              trArgs('和 TA 聊上几轮后，这里会自动整理出{what}', {'what': what}),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13,
@@ -411,7 +437,7 @@ class _FactsCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Text(
+          AppText(
             '只保留事实与发生日期，细节会随时间淡忘',
             style: const TextStyle(fontSize: 11, color: Color(0xFF8A86A6)),
           ),
@@ -499,7 +525,7 @@ class _DocCard extends StatelessWidget {
           if (updatedAt != null) ...[
             const SizedBox(height: 4),
             Text(
-              '更新于 ${_fmtDate(updatedAt!)}',
+              trArgs('更新于 {date}', {'date': _fmtDate(updatedAt!)}),
               style: const TextStyle(fontSize: 11, color: Color(0xFF8A86A6)),
             ),
           ],

@@ -32,34 +32,33 @@ class PetCommand {
   final double lipSyncValue;
 
   const PetCommand.expression(String id)
-      : type = PetCommandType.setExpression,
-        expressionId = id,
-        motionGroup = '',
-        motionIndex = 0,
-        priority = 1,
-        lipSyncValue = 0;
+    : type = PetCommandType.setExpression,
+      expressionId = id,
+      motionGroup = '',
+      motionIndex = 0,
+      priority = 1,
+      lipSyncValue = 0;
 
-  const PetCommand.motion(String group,
-      {int index = 0, this.priority = 1})
-      : type = PetCommandType.startMotion,
-        expressionId = '',
-        motionGroup = group,
-        motionIndex = index,
-        lipSyncValue = 0;
+  const PetCommand.motion(String group, {int index = 0, this.priority = 1})
+    : type = PetCommandType.startMotion,
+      expressionId = '',
+      motionGroup = group,
+      motionIndex = index,
+      lipSyncValue = 0;
 
   const PetCommand.lip(double value)
-      : type = PetCommandType.setLipSync,
-        expressionId = '',
-        motionGroup = '',
-        motionIndex = 0,
-        priority = 1,
-        lipSyncValue = value;
+    : type = PetCommandType.setLipSync,
+      expressionId = '',
+      motionGroup = '',
+      motionIndex = 0,
+      priority = 1,
+      lipSyncValue = value;
 
   @override
   String toString() => switch (type) {
-        PetCommandType.setExpression => 'expression($expressionId)',
-        PetCommandType.startMotion =>
-          'motion($motionGroup[$motionIndex], p$priority)',
-        PetCommandType.setLipSync => 'lip($lipSyncValue)',
-      };
+    PetCommandType.setExpression => 'expression($expressionId)',
+    PetCommandType.startMotion =>
+      'motion($motionGroup[$motionIndex], p$priority)',
+    PetCommandType.setLipSync => 'lip($lipSyncValue)',
+  };
 }

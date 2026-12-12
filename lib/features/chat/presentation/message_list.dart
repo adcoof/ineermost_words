@@ -1,6 +1,10 @@
 /// 消息列表：气泡流 + 微信式时间戳分隔（间隔>5分钟或首条时居中显示）。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -10,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../../../core/widgets/glass.dart';
 import '../../characters/presentation/character_avatar.dart';
+import '../../settings/domain/user_profile.dart';
 import '../application/emotion_tag_parser.dart';
 import '../data/chat_repository.dart';
 import '../domain/models.dart';
@@ -28,9 +33,20 @@ String formatMessageTime(DateTime t, {DateTime? now}) {
   final day = DateTime(t.year, t.month, t.day);
   final diffDays = today.difference(day).inDays;
   if (diffDays == 0) return hm;
-  if (diffDays == 1) return '昨天 $hm';
-  if (t.year == ref.year) return '${t.month}月${t.day}日 $hm';
-  return '${t.year}年${t.month}月${t.day}日 $hm';
+  if (diffDays == 1) return trArgs('昨天 {time}', {'time': hm});
+  if (t.year == ref.year) {
+    return trArgs('{month}月{day}日 {time}', {
+      'month': '${t.month}',
+      'day': '${t.day}',
+      'time': hm,
+    });
+  }
+  return trArgs('{year}年{month}月{day}日 {time}', {
+    'year': '${t.year}',
+    'month': '${t.month}',
+    'day': '${t.day}',
+    'time': hm,
+  });
 }
 
 /// 逐条计算时间分隔文案；不需要分隔的位置为 null。
@@ -49,11 +65,7 @@ class MessageList extends ConsumerStatefulWidget {
   final String conversationId;
   final Future<void> Function(String messageId)? onBranch;
 
-  const MessageList({
-    super.key,
-    required this.conversationId,
-    this.onBranch,
-  });
+  const MessageList({super.key, required this.conversationId, this.onBranch});
 
   @override
   ConsumerState<MessageList> createState() => _MessageListState();
@@ -75,6 +87,9 @@ class _MessageListState extends ConsumerState<MessageList> {
   /// 会话主角色：旧消息没有 speakerCharacterId 时用它兜底头像。
   String? _primaryCharacterId;
 
+  /// 是否群聊：只有群聊才在用户气泡上展示昵称。
+  bool _isGroup = false;
+
   @override
   void initState() {
     super.initState();
@@ -82,11 +97,14 @@ class _MessageListState extends ConsumerState<MessageList> {
   }
 
   Future<void> _loadPrimaryCharacter() async {
-    final conversation = await ref
-        .read(chatRepositoryProvider)
-        .getConversation(widget.conversationId);
+    final repo = ref.read(chatRepositoryProvider);
+    final conversation = await repo.getConversation(widget.conversationId);
+    final participants = await repo.listParticipants(widget.conversationId);
     if (!mounted) return;
-    setState(() => _primaryCharacterId = conversation?.characterId);
+    setState(() {
+      _primaryCharacterId = conversation?.characterId;
+      _isGroup = participants.length > 1;
+    });
   }
 
   @override
@@ -216,151 +234,151 @@ class _MessageListState extends ConsumerState<MessageList> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-            if (hasText)
+              if (hasText)
+                ListTile(
+                  leading: const Icon(Icons.copy_outlined),
+                  title: const AppText('复制文本'),
+                  onTap: () async {
+                    await Clipboard.setData(ClipboardData(text: text));
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: AppText('已复制到剪贴板')),
+                      );
+                    }
+                  },
+                ),
+              if (message.role == ChatRole.assistant &&
+                  message.status == MessageStatus.done)
+                ListTile(
+                  leading: const Icon(Icons.refresh),
+                  title: const AppText('重新生成'),
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    final ok = await ref
+                        .read(chatControllerProvider.notifier)
+                        .regenerateMessage(message.id);
+                    if (context.mounted && !ok) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: AppText('暂时无法重新生成')),
+                      );
+                    }
+                  },
+                ),
+              if (message.role == ChatRole.assistant &&
+                  message.status == MessageStatus.done)
+                ListTile(
+                  leading: const Icon(Icons.swap_horiz),
+                  title: const AppText('上一个候选'),
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    final ok = await ref
+                        .read(chatControllerProvider.notifier)
+                        .switchVariant(message.id, -1);
+                    if (context.mounted && !ok) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: AppText('没有更多候选回复')),
+                      );
+                    }
+                  },
+                ),
+              if (message.role == ChatRole.assistant &&
+                  message.status == MessageStatus.done)
+                ListTile(
+                  leading: const Icon(Icons.swap_horiz),
+                  title: const AppText('下一个候选'),
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    final ok = await ref
+                        .read(chatControllerProvider.notifier)
+                        .switchVariant(message.id, 1);
+                    if (context.mounted && !ok) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: AppText('没有更多候选回复')),
+                      );
+                    }
+                  },
+                ),
               ListTile(
-                leading: const Icon(Icons.copy_outlined),
-                title: const Text('复制文本'),
-                onTap: () async {
-                  await Clipboard.setData(ClipboardData(text: text));
-                  if (sheetContext.mounted) Navigator.pop(sheetContext);
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('已复制到剪贴板')),
-                    );
-                  }
-                },
-              ),
-            if (message.role == ChatRole.assistant &&
-                message.status == MessageStatus.done)
-              ListTile(
-                leading: const Icon(Icons.refresh),
-                title: const Text('重新生成'),
+                leading: const Icon(Icons.edit_outlined),
+                title: const AppText('编辑'),
                 onTap: () async {
                   Navigator.pop(sheetContext);
-                  final ok = await ref
-                      .read(chatControllerProvider.notifier)
-                      .regenerateMessage(message.id);
-                  if (context.mounted && !ok) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('暂时无法重新生成')),
-                    );
-                  }
-                },
-              ),
-            if (message.role == ChatRole.assistant &&
-                message.status == MessageStatus.done)
-              ListTile(
-                leading: const Icon(Icons.swap_horiz),
-                title: const Text('上一个候选'),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-                  final ok = await ref
-                      .read(chatControllerProvider.notifier)
-                      .switchVariant(message.id, -1);
-                  if (context.mounted && !ok) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('没有更多候选回复')),
-                    );
-                  }
-                },
-              ),
-            if (message.role == ChatRole.assistant &&
-                message.status == MessageStatus.done)
-              ListTile(
-                leading: const Icon(Icons.swap_horiz),
-                title: const Text('下一个候选'),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-                  final ok = await ref
-                      .read(chatControllerProvider.notifier)
-                      .switchVariant(message.id, 1);
-                  if (context.mounted && !ok) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('没有更多候选回复')),
-                    );
-                  }
-                },
-              ),
-            ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text('编辑'),
-              onTap: () async {
-                Navigator.pop(sheetContext);
-                final controller = TextEditingController(text: message.content);
-                final edited = await showDialog<String>(
-                  context: context,
-                  builder: (dialogContext) => AlertDialog(
-                    title: const Text('编辑消息'),
-                    content: TextField(
-                      controller: controller,
-                      autofocus: true,
-                      maxLines: 6,
-                      minLines: 2,
-                      decoration: const InputDecoration(
-                        hintText: '输入新的内容',
+                  final controller = TextEditingController(
+                    text: message.content,
+                  );
+                  final edited = await showDialog<String>(
+                    context: context,
+                    builder: (dialogContext) => AlertDialog(
+                      title: const AppText('编辑消息'),
+                      content: TextField(
+                        controller: controller,
+                        autofocus: true,
+                        maxLines: 6,
+                        minLines: 2,
+                        decoration: InputDecoration(hintText: tr('输入新的内容')),
                       ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialogContext),
+                          child: const AppText('取消'),
+                        ),
+                        FilledButton(
+                          onPressed: () =>
+                              Navigator.pop(dialogContext, controller.text),
+                          child: const AppText('保存'),
+                        ),
+                      ],
                     ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(dialogContext),
-                        child: const Text('取消'),
-                      ),
-                      FilledButton(
-                        onPressed: () =>
-                            Navigator.pop(dialogContext, controller.text),
-                        child: const Text('保存'),
-                      ),
-                    ],
-                  ),
-                );
-                controller.dispose();
-                if (edited != null &&
-                    edited.trim().isNotEmpty &&
-                    edited.trim() != message.content) {
-                  await ref
-                      .read(chatControllerProvider.notifier)
-                      .editMessage(message.id, edited);
-                }
-              },
-            ),
-            if (widget.onBranch != null)
-              ListTile(
-                leading: const Icon(Icons.account_tree_outlined),
-                title: const Text('从这里分支'),
-                subtitle: const Text('复制这条及之前的消息到新会话'),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-                  await widget.onBranch!(message.id);
+                  );
+                  controller.dispose();
+                  if (edited != null &&
+                      edited.trim().isNotEmpty &&
+                      edited.trim() != message.content) {
+                    await ref
+                        .read(chatControllerProvider.notifier)
+                        .editMessage(message.id, edited);
+                  }
                 },
               ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline),
-              title: const Text('删除这条消息'),
-              textColor: Theme.of(context).colorScheme.error,
-              onTap: () async {
-                Navigator.pop(sheetContext);
-                final ok = await showDialog<bool>(
-                  context: context,
-                  builder: (dialogContext) => AlertDialog(
-                    title: const Text('删除这条消息？'),
-                    content: const Text('删除后不可恢复；若删除用户消息，不会自动重发。'),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(dialogContext, false),
-                        child: const Text('取消'),
-                      ),
-                      FilledButton(
-                        onPressed: () => Navigator.pop(dialogContext, true),
-                        child: const Text('删除'),
-                      ),
-                    ],
-                  ),
-                );
-                if (ok == true) {
-                  await repo.deleteMessage(message.id);
-                }
-              },
-            ),
+              if (widget.onBranch != null)
+                ListTile(
+                  leading: const Icon(Icons.account_tree_outlined),
+                  title: const AppText('从这里分支'),
+                  subtitle: const AppText('复制这条及之前的消息到新会话'),
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    await widget.onBranch!(message.id);
+                  },
+                ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: const AppText('删除这条消息'),
+                textColor: Theme.of(context).colorScheme.error,
+                onTap: () async {
+                  Navigator.pop(sheetContext);
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (dialogContext) => AlertDialog(
+                      title: const AppText('删除这条消息？'),
+                      content: const AppText('删除后不可恢复；若删除用户消息，不会自动重发。'),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialogContext, false),
+                          child: const AppText('取消'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(dialogContext, true),
+                          child: const AppText('删除'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (ok == true) {
+                    await repo.deleteMessage(message.id);
+                  }
+                },
+              ),
             ],
           ),
         ),
@@ -373,6 +391,8 @@ class _MessageListState extends ConsumerState<MessageList> {
     final repo = ref.watch(chatRepositoryProvider);
     final characters = ref.watch(charactersStreamProvider).value ?? const [];
     final characterById = {for (final c in characters) c.id: c};
+    final userProfile =
+        ref.watch(userProfileProvider).value ?? UserProfile.empty;
     return StreamBuilder<List<ChatMessage>>(
       stream: repo.watchMessages(widget.conversationId),
       builder: (context, snapshot) {
@@ -380,7 +400,7 @@ class _MessageListState extends ConsumerState<MessageList> {
         if (messages.isEmpty) {
           // 空列表不挂 controller；仍记录指纹，数据到达后能正确跳底。
           _maybeScheduleScroll(messages);
-          return const Center(child: Text('输入第一条消息开始对话'));
+          return const Center(child: AppText('输入第一条消息开始对话'));
         }
         _maybeScheduleScroll(messages);
         final separators = timeSeparators(messages);
@@ -390,18 +410,19 @@ class _MessageListState extends ConsumerState<MessageList> {
           itemCount: messages.length,
           itemBuilder: (context, index) {
             final m = messages[index];
-            final speakerId = m.speakerCharacterId ??
-                (m.role == ChatRole.assistant
-                    ? _primaryCharacterId
-                    : null);
-            final speaker =
-                speakerId == null ? null : characterById[speakerId];
+            final speakerId =
+                m.speakerCharacterId ??
+                (m.role == ChatRole.assistant ? _primaryCharacterId : null);
+            final speaker = speakerId == null ? null : characterById[speakerId];
             final bubble = _MessageBubble(
               message: m,
               isStreaming: m.status == MessageStatus.streaming,
               speakerName: speaker?.name,
               avatarPath: speaker?.avatarPath,
               avatarKey: speakerId,
+              userAvatarPath: userProfile.avatarPath,
+              userName: userProfile.displayName,
+              showUserLabel: _isGroup,
               onLongPress: m.status == MessageStatus.streaming
                   ? null
                   : () => _showMessageActions(context, repo, m),
@@ -440,6 +461,9 @@ class _MessageBubble extends StatelessWidget {
   final String? speakerName;
   final String? avatarPath;
   final String? avatarKey;
+  final String? userAvatarPath;
+  final String? userName;
+  final bool showUserLabel;
 
   const _MessageBubble({
     required this.message,
@@ -448,6 +472,9 @@ class _MessageBubble extends StatelessWidget {
     this.speakerName,
     this.avatarPath,
     this.avatarKey,
+    this.userAvatarPath,
+    this.userName,
+    this.showUserLabel = false,
   });
 
   @override
@@ -467,16 +494,24 @@ class _MessageBubble extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final userAvatar = userAvatarPath;
+    final hasUserAvatar =
+        userAvatar != null &&
+        userAvatar.isNotEmpty &&
+        File(userAvatar).existsSync();
     final avatar = isUser
         ? CircleAvatar(
             key: const ValueKey('chat-avatar-user'),
             radius: 14,
             backgroundColor: scheme.primaryContainer,
-            child: Icon(
-              Icons.person_outline,
-              size: 16,
-              color: scheme.onPrimaryContainer,
-            ),
+            backgroundImage: hasUserAvatar ? FileImage(File(userAvatar)) : null,
+            child: hasUserAvatar
+                ? null
+                : Icon(
+                    Icons.person_outline,
+                    size: 16,
+                    color: scheme.onPrimaryContainer,
+                  ),
           )
         : CharacterAvatar(
             key: ValueKey('chat-avatar-${avatarKey ?? 'assistant'}'),
@@ -484,13 +519,19 @@ class _MessageBubble extends StatelessWidget {
             radius: 14,
           );
 
+    // 群聊里用户也显示昵称，和角色名一样标在气泡上方；私聊不重复。
+    final speakerLabel = isUser
+        ? (showUserLabel ? userName?.trim() : null)
+        : speakerName?.trim();
+
     return GestureDetector(
       onLongPress: onLongPress,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
-          mainAxisAlignment:
-              isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+          mainAxisAlignment: isUser
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (!isUser) ...[avatar, const SizedBox(width: 6)],
@@ -508,13 +549,11 @@ class _MessageBubble extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (!isUser &&
-                        speakerName != null &&
-                        speakerName!.trim().isNotEmpty)
+                    if (speakerLabel != null && speakerLabel.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
                         child: Text(
-                          speakerName!,
+                          speakerLabel,
                           style: TextStyle(
                             color: fg.withValues(alpha: 0.65),
                             fontSize: 11,
@@ -539,16 +578,12 @@ class _MessageBubble extends StatelessWidget {
                     else if (text.isNotEmpty)
                       Text(
                         text,
-                        style: TextStyle(
-                          color: fg,
-                          fontSize: 15,
-                          height: 1.4,
-                        ),
+                        style: TextStyle(color: fg, fontSize: 15, height: 1.4),
                       ),
                     if (message.status == MessageStatus.error)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
-                        child: Text(
+                        child: AppText(
                           '生成失败',
                           style: TextStyle(
                             color: scheme.error,
@@ -560,7 +595,7 @@ class _MessageBubble extends StatelessWidget {
                     if (isStreaming && text.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
-                        child: Text(
+                        child: AppText(
                           '生成中…',
                           style: TextStyle(
                             color: fg.withValues(alpha: 0.6),

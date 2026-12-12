@@ -32,8 +32,9 @@ void main() {
     final second = insertPngTextChunks(first, const [
       PngTextChunk(keyword: 'chara', text: 'new'),
     ]);
-    final chunks =
-        readPngTextChunks(second).where((c) => c.keyword == 'chara').toList();
+    final chunks = readPngTextChunks(second)
+        .where((c) => c.keyword == 'chara')
+        .toList();
     expect(chunks, hasLength(1));
     expect(chunks.single.text, 'new');
   });
@@ -54,8 +55,22 @@ void main() {
       throwsFormatException,
     );
     final broken = Uint8List.fromList([
-      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-      0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52,
+      0x89,
+      0x50,
+      0x4E,
+      0x47,
+      0x0D,
+      0x0A,
+      0x1A,
+      0x0A,
+      0,
+      0,
+      0,
+      13,
+      0x49,
+      0x48,
+      0x44,
+      0x52,
     ]);
     expect(() => insertPngTextChunks(broken, const []), throwsFormatException);
   });

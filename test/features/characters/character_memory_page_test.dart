@@ -14,9 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   group('parseDocSections', () {
     test('识别 # 小标题与独占一行的 **小标题**', () {
-      final sections = parseDocSections(
-        '开场白\n# 近期\n今天去了关山\n**喜好**\n喜欢草莓',
-      );
+      final sections = parseDocSections('开场白\n# 近期\n今天去了关山\n**喜好**\n喜欢草莓');
       expect(sections, hasLength(3));
       expect(sections[0].heading, isNull);
       expect(sections[0].body, '开场白');
@@ -42,12 +40,14 @@ void main() {
   testWidgets('三段切换：近期记忆 / 长期记忆 / TA眼中的你', (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final repo = CharacterRepository(db);
-    await repo.save(Character(
-      id: 'ch1',
-      name: '小雨',
-      createdAt: DateTime(2026),
-      updatedAt: DateTime(2026),
-    ));
+    await repo.save(
+      Character(
+        id: 'ch1',
+        name: '小雨',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      ),
+    );
     await repo.setMemory(
       'ch1',
       summary: '# 近期\n今天去了关山',
@@ -67,12 +67,14 @@ void main() {
       createdAt: DateTime(2026, 1, 1),
     );
 
-    await tester.pumpWidget(ProviderScope(
-      overrides: [appDatabaseProvider.overrideWithValue(db)],
-      child: const MaterialApp(
-        home: CharacterMemoryPage(characterId: 'ch1', characterName: '小雨'),
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: const MaterialApp(
+          home: CharacterMemoryPage(characterId: 'ch1', characterName: '小雨'),
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('今天去了关山'), findsOneWidget);
@@ -96,12 +98,14 @@ void main() {
   testWidgets('长按长期记忆：确认后删除并重载', (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final repo = CharacterRepository(db);
-    await repo.save(Character(
-      id: 'ch1',
-      name: '小雨',
-      createdAt: DateTime(2026),
-      updatedAt: DateTime(2026),
-    ));
+    await repo.save(
+      Character(
+        id: 'ch1',
+        name: '小雨',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      ),
+    );
     await repo.addMemoryFact(
       characterId: 'ch1',
       fact: '和用户去了关山',
@@ -109,12 +113,14 @@ void main() {
       createdAt: DateTime(2026, 1, 2),
     );
 
-    await tester.pumpWidget(ProviderScope(
-      overrides: [appDatabaseProvider.overrideWithValue(db)],
-      child: const MaterialApp(
-        home: CharacterMemoryPage(characterId: 'ch1', characterName: '小雨'),
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: const MaterialApp(
+          home: CharacterMemoryPage(characterId: 'ch1', characterName: '小雨'),
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('长期记忆'));

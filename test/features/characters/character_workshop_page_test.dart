@@ -24,8 +24,7 @@ class _NoopApi implements ChatApiClient {
     int? maxTokens,
     CancelToken? cancelToken,
     List<ApiTool>? tools,
-  }) =>
-      const Stream.empty();
+  }) => const Stream.empty();
 
   @override
   Future<void> testConnection({
@@ -35,19 +34,21 @@ class _NoopApi implements ChatApiClient {
 }
 
 class _FakeAssistant extends CharacterAssistantService {
-  _FakeAssistant(ApiProfileRepository profiles)
-      : super(api: _NoopApi(), profiles: profiles);
-
-  @override
-  Future<CharacterPatch> revise(CharacterPatchRequest request) async {
-    return const CharacterPatch(
+  _FakeAssistant(
+    ApiProfileRepository profiles, {
+    this.patch = const CharacterPatch(
       justification: '把性格写得更具体',
       changes: [
         CharacterFieldChange(field: 'personality', value: '嘴上嫌弃，行动护短'),
         CharacterFieldChange(field: 'firstMessage', value: '……又来？'),
       ],
-    );
-  }
+    ),
+  }) : super(api: _NoopApi(), profiles: profiles);
+
+  final CharacterPatch patch;
+
+  @override
+  Future<CharacterPatch> revise(CharacterPatchRequest request) async => patch;
 }
 
 void main() {
@@ -93,5 +94,58 @@ void main() {
     final saved = await repo.getById(base.id);
     expect(saved!.personality, '嘴上嫌弃，行动护短');
     expect(saved.firstMessage, '……又来？');
+  });
+
+  testWidgets('工坊：AI 改写内容完整显示，应用后可在草稿卡展开查看', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = CharacterRepository(db);
+    final base = repo.blank().copyWith(name: '星野雀', personality: '旧性格');
+    await repo.save(base);
+
+    final longValue = [
+      '第一段：她嘴硬，遇到关心的人会先别过脸，再把话说反。',
+      '第二段：行动上很护短，别人受欺负时第一个站出来。',
+      '第三段：独处时会偷偷复述白天的对话，懊恼自己没表达好。',
+      '第四段：被戳穿心事会沉默两秒，然后生硬地转移话题。',
+      '第五段：真正被信任时会露出很少见的、放松的笑。',
+    ].join('\n');
+    final assistant = _FakeAssistant(
+      ApiProfileRepository(db),
+      patch: CharacterPatch(
+        justification: '把性格扩写完整',
+        changes: [CharacterFieldChange(field: 'personality', value: longValue)],
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          characterAssistantProvider.overrideWithValue(assistant),
+        ],
+        child: MaterialApp(home: CharacterWorkshopPage(character: base)),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextField), '把性格写完整一点');
+    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.pumpAndSettle();
+
+    // 提案卡不再截断，完整建议文本直接可见。
+    final suggestion = tester.widget<Text>(find.text('建议：$longValue'));
+    expect(suggestion.maxLines, isNull);
+    expect(suggestion.overflow, isNull);
+
+    await tester.ensureVisible(find.text('全部应用'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全部应用'));
+    await tester.pumpAndSettle();
+
+    // 应用后提案卡消失，草稿卡可展开查看完整正文。
+    expect(find.text('查看完整内容'), findsOneWidget);
+    await tester.tap(find.text('查看完整内容'));
+    await tester.pumpAndSettle();
+    expect(find.text(longValue), findsOneWidget);
   });
 }

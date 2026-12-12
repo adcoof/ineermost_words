@@ -38,16 +38,15 @@ class ApiProfile {
     int? maxTokens,
     String? extraHeaders,
     bool? isDefault,
-  }) =>
-      ApiProfile(
-        id: id,
-        name: name ?? this.name,
-        baseUrl: baseUrl ?? this.baseUrl,
-        apiKey: apiKey ?? this.apiKey,
-        model: model ?? this.model,
-        temperature: temperature ?? this.temperature,
-        maxTokens: maxTokens ?? this.maxTokens,
-        extraHeaders: extraHeaders ?? this.extraHeaders,
-        isDefault: isDefault ?? this.isDefault,
-      );
+  }) => ApiProfile(
+    id: id,
+    name: name ?? this.name,
+    baseUrl: baseUrl ?? this.baseUrl,
+    apiKey: apiKey ?? this.apiKey,
+    model: model ?? this.model,
+    temperature: temperature ?? this.temperature,
+    maxTokens: maxTokens ?? this.maxTokens,
+    extraHeaders: extraHeaders ?? this.extraHeaders,
+    isDefault: isDefault ?? this.isDefault,
+  );
 }

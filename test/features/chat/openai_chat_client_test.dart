@@ -16,7 +16,11 @@ class _FakeAdapter implements HttpClientAdapter {
   /// 最近一次请求的 JSON body（用于 wire 形状断言）。
   Map<String, dynamic>? lastRequestJson;
 
-  _FakeAdapter(this.body, {this.statusCode = 200, this.contentType = 'text/event-stream'});
+  _FakeAdapter(
+    this.body, {
+    this.statusCode = 200,
+    this.contentType = 'text/event-stream',
+  });
 
   @override
   void close({bool force = false}) {}
@@ -46,15 +50,15 @@ class _FakeAdapter implements HttpClientAdapter {
 }
 
 ApiProfile _profile({String extraHeaders = '{}'}) => ApiProfile(
-      id: 'p1',
-      name: 'test',
-      baseUrl: 'https://example.com/v1/',
-      apiKey: 'sk-test',
-      model: 'test-model',
-      temperature: 0.7,
-      extraHeaders: extraHeaders,
-      isDefault: true,
-    );
+  id: 'p1',
+  name: 'test',
+  baseUrl: 'https://example.com/v1/',
+  apiKey: 'sk-test',
+  model: 'test-model',
+  temperature: 0.7,
+  extraHeaders: extraHeaders,
+  isDefault: true,
+);
 
 OpenAiChatApiClient _clientWith(_FakeAdapter adapter) {
   final dio = Dio();
@@ -73,7 +77,9 @@ void main() {
       final m = ApiMessage(
         role: 'user',
         content: '看这张图',
-        images: [ApiImage(bytes: Uint8List.fromList([1, 2, 3]))],
+        images: [
+          ApiImage(bytes: Uint8List.fromList([1, 2, 3])),
+        ],
       );
       final parts = m.toJson()['content'] as List;
       expect(parts, hasLength(2));
@@ -109,16 +115,21 @@ void main() {
 
   group('OpenAiChatApiClient.completionsUrl', () {
     test('容忍尾斜杠', () {
-      expect(OpenAiChatApiClient.completionsUrl('https://a.com/v1/'),
-          'https://a.com/v1/chat/completions');
-      expect(OpenAiChatApiClient.completionsUrl('https://a.com/v1'),
-          'https://a.com/v1/chat/completions');
+      expect(
+        OpenAiChatApiClient.completionsUrl('https://a.com/v1/'),
+        'https://a.com/v1/chat/completions',
+      );
+      expect(
+        OpenAiChatApiClient.completionsUrl('https://a.com/v1'),
+        'https://a.com/v1/chat/completions',
+      );
     });
   });
 
   group('OpenAiChatApiClient.streamChat', () {
     test('解析增量与 [DONE]', () async {
-      const raw = 'data: {"choices":[{"delta":{"content":"你"}}]}\n\n'
+      const raw =
+          'data: {"choices":[{"delta":{"content":"你"}}]}\n\n'
           'data: {"choices":[{"delta":{"content":"好"}}]}\n\n'
           'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
           'data: [DONE]\n\n';
@@ -136,7 +147,8 @@ void main() {
     });
 
     test('兼容 message.content 兜底', () async {
-      const raw = 'data: {"choices":[{"message":{"content":"hello"}}]}\n\n'
+      const raw =
+          'data: {"choices":[{"message":{"content":"hello"}}]}\n\n'
           'data: [DONE]\n\n';
       final client = _clientWith(_FakeAdapter(utf8.encode(raw)));
       final deltas = await client
@@ -149,7 +161,8 @@ void main() {
     });
 
     test('损坏帧被跳过不中断流', () async {
-      const raw = 'data: {bad json\n\n'
+      const raw =
+          'data: {bad json\n\n'
           'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n'
           'data: [DONE]\n\n';
       final client = _clientWith(_FakeAdapter(utf8.encode(raw)));
@@ -163,7 +176,8 @@ void main() {
     });
 
     test('错误帧转 AuthException', () async {
-      const raw = 'data: {"error":{"message":"Invalid API key","code":"invalid_api_key"}}\n\n';
+      const raw =
+          'data: {"error":{"message":"Invalid API key","code":"invalid_api_key"}}\n\n';
       final client = _clientWith(_FakeAdapter(utf8.encode(raw)));
       expect(
         () => client
@@ -177,11 +191,13 @@ void main() {
     });
 
     test('HTTP 401 转 AuthException', () async {
-      final client = _clientWith(_FakeAdapter(
-        utf8.encode('{"error":{"message":"bad key"}}'),
-        statusCode: 401,
-        contentType: 'application/json',
-      ));
+      final client = _clientWith(
+        _FakeAdapter(
+          utf8.encode('{"error":{"message":"bad key"}}'),
+          statusCode: 401,
+          contentType: 'application/json',
+        ),
+      );
       expect(
         () => client
             .streamChat(
@@ -194,11 +210,13 @@ void main() {
     });
 
     test('HTTP 429 转 RateLimitException', () async {
-      final client = _clientWith(_FakeAdapter(
-        utf8.encode('{"error":{"message":"rate limited"}}'),
-        statusCode: 429,
-        contentType: 'application/json',
-      ));
+      final client = _clientWith(
+        _FakeAdapter(
+          utf8.encode('{"error":{"message":"rate limited"}}'),
+          statusCode: 429,
+          contentType: 'application/json',
+        ),
+      );
       expect(
         () => client
             .streamChat(
@@ -223,7 +241,9 @@ void main() {
               ApiMessage(
                 role: 'user',
                 content: '看图',
-                images: [ApiImage(bytes: Uint8List.fromList([9, 9]))],
+                images: [
+                  ApiImage(bytes: Uint8List.fromList([9, 9])),
+                ],
               ),
             ],
           )
@@ -242,7 +262,8 @@ void main() {
     });
 
     test('delta.content 为 parts 数组时拼接所有 text', () async {
-      const raw = 'data: {"choices":[{"delta":{"content":'
+      const raw =
+          'data: {"choices":[{"delta":{"content":'
           '[{"type":"text","text":"你"},{"type":"text","text":"好"}]}}]}\n\n'
           'data: [DONE]\n\n';
       final client = _clientWith(_FakeAdapter(utf8.encode(raw)));
@@ -256,7 +277,8 @@ void main() {
     });
 
     test('reasoning_content 只进 reasoning，不写正文', () async {
-      const raw = 'data: {"choices":[{"delta":{"reasoning_content":"让我想想"}}]}\n\n'
+      const raw =
+          'data: {"choices":[{"delta":{"reasoning_content":"让我想想"}}]}\n\n'
           'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
           'data: [DONE]\n\n';
       final client = _clientWith(_FakeAdapter(utf8.encode(raw)));
@@ -273,7 +295,8 @@ void main() {
     });
 
     test('老式 choices[0].text 兜底', () async {
-      const raw = 'data: {"choices":[{"text":"老接口"}]}\n\n'
+      const raw =
+          'data: {"choices":[{"text":"老接口"}]}\n\n'
           'data: [DONE]\n\n';
       final client = _clientWith(_FakeAdapter(utf8.encode(raw)));
       final deltas = await client
@@ -294,10 +317,9 @@ void main() {
           },
         ],
       });
-      final client = _clientWith(_FakeAdapter(
-        utf8.encode(body),
-        contentType: 'application/json',
-      ));
+      final client = _clientWith(
+        _FakeAdapter(utf8.encode(body), contentType: 'application/json'),
+      );
       final deltas = await client
           .streamChat(
             profile: _profile(),
@@ -322,10 +344,12 @@ void main() {
           },
         ],
       });
-      final client = _clientWith(_FakeAdapter(
-        utf8.encode(body),
-        contentType: 'text/plain; charset=utf-8',
-      ));
+      final client = _clientWith(
+        _FakeAdapter(
+          utf8.encode(body),
+          contentType: 'text/plain; charset=utf-8',
+        ),
+      );
       final deltas = await client
           .streamChat(
             profile: _profile(),
@@ -338,7 +362,8 @@ void main() {
     });
 
     test('只有 finish_reason 的收尾帧也会透出', () async {
-      const raw = 'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\n'
+      const raw =
+          'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\n'
           'data: [DONE]\n\n';
       final client = _clientWith(_FakeAdapter(utf8.encode(raw)));
       final deltas = await client

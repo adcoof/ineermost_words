@@ -1,3 +1,5 @@
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -20,16 +22,18 @@ class CharacterLorePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final entries = ref.watch(
-      loreRepositoryProvider,
-    ).watchForCharacter(characterId);
+    final entries = ref
+        .watch(loreRepositoryProvider)
+        .watchForCharacter(characterId);
     return Scaffold(
-      appBar: AppBar(title: Text('$characterName · 世界书')),
+      appBar: AppBar(
+        title: Text(trArgs('{name} · 世界书', {'name': characterName})),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'fab-lore',
         onPressed: () => _edit(context, ref, null),
         icon: const Icon(Icons.add),
-        label: const Text('新增条目'),
+        label: const AppText('新增条目'),
       ),
       body: StreamBuilder<List<LoreEntry>>(
         stream: entries,
@@ -39,7 +43,7 @@ class CharacterLorePage extends ConsumerWidget {
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(32),
-                child: Text(
+                child: AppText(
                   '还没有世界书条目。\n添加关键词和设定，只有聊到相关词时才会注入，节省上下文。',
                   textAlign: TextAlign.center,
                 ),
@@ -56,7 +60,7 @@ class CharacterLorePage extends ConsumerWidget {
                 margin: EdgeInsets.zero,
                 child: ListTile(
                   title: Text(
-                    entry.keys.isEmpty ? '（无关键词）' : entry.keys.join(' / '),
+                    entry.keys.isEmpty ? tr('（无关键词）') : entry.keys.join(' / '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -80,8 +84,8 @@ class CharacterLorePage extends ConsumerWidget {
                       }
                     },
                     itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'edit', child: Text('编辑')),
-                      PopupMenuItem(value: 'delete', child: Text('删除')),
+                      PopupMenuItem(value: 'edit', child: AppText('编辑')),
+                      PopupMenuItem(value: 'delete', child: AppText('删除')),
                     ],
                   ),
                   onTap: () => _edit(context, ref, entry),
@@ -102,16 +106,16 @@ class CharacterLorePage extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('删除这个世界书条目？'),
+        title: const AppText('删除这个世界书条目？'),
         content: Text(entry.keys.join(' / ')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
+            child: const AppText('取消'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('删除'),
+            child: const AppText('删除'),
           ),
         ],
       ),
@@ -135,25 +139,25 @@ class CharacterLorePage extends ConsumerWidget {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
-          title: Text(entry == null ? '新增世界书条目' : '编辑世界书条目'),
+          title: Text(entry == null ? tr('新增世界书条目') : tr('编辑世界书条目')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
                   controller: keys,
-                  decoration: const InputDecoration(
-                    labelText: '关键词（逗号分隔）',
-                    hintText: '天台风, 放学后',
+                  decoration: InputDecoration(
+                    labelText: tr('关键词（逗号分隔）'),
+                    hintText: tr('天台风, 放学后'),
                   ),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: content,
                   maxLines: 6,
-                  decoration: const InputDecoration(
-                    labelText: '设定内容',
-                    hintText: '命中后注入给角色的背景事实',
+                  decoration: InputDecoration(
+                    labelText: tr('设定内容'),
+                    hintText: tr('命中后注入给角色的背景事实'),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -162,19 +166,26 @@ class CharacterLorePage extends ConsumerWidget {
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         initialValue: position,
-                        decoration: const InputDecoration(labelText: '插入位置'),
+                        decoration: InputDecoration(labelText: tr('插入位置')),
                         items: const [
-                          DropdownMenuItem(value: 'before', child: Text('历史前')),
-                          DropdownMenuItem(value: 'after', child: Text('历史后')),
+                          DropdownMenuItem(
+                            value: 'before',
+                            child: AppText('历史前'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'after',
+                            child: AppText('历史后'),
+                          ),
                         ],
-                        onChanged: (v) => setState(() => position = v ?? 'before'),
+                        onChanged: (v) =>
+                            setState(() => position = v ?? 'before'),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: TextFormField(
                         initialValue: '$depth',
-                        decoration: const InputDecoration(labelText: '深度'),
+                        decoration: InputDecoration(labelText: tr('深度')),
                         keyboardType: TextInputType.number,
                         onChanged: (v) => depth = int.tryParse(v) ?? 0,
                       ),
@@ -183,7 +194,7 @@ class CharacterLorePage extends ConsumerWidget {
                     Expanded(
                       child: TextFormField(
                         initialValue: '$priority',
-                        decoration: const InputDecoration(labelText: '优先级'),
+                        decoration: InputDecoration(labelText: tr('优先级')),
                         keyboardType: TextInputType.number,
                         onChanged: (v) => priority = int.tryParse(v) ?? 0,
                       ),
@@ -196,7 +207,7 @@ class CharacterLorePage extends ConsumerWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
+              child: const AppText('取消'),
             ),
             FilledButton(
               onPressed: () async {
@@ -207,7 +218,7 @@ class CharacterLorePage extends ConsumerWidget {
                     .toList();
                 if (keyList.isEmpty || content.text.trim().isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('关键词和设定内容都不能为空')),
+                    const SnackBar(content: AppText('关键词和设定内容都不能为空')),
                   );
                   return;
                 }
@@ -230,16 +241,15 @@ class CharacterLorePage extends ConsumerWidget {
                     );
                 if (context.mounted) Navigator.pop(context, true);
               },
-              child: const Text('保存'),
+              child: const AppText('保存'),
             ),
           ],
         ),
       ),
     );
     if (saved == true && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已保存；下一轮对话生效')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: AppText('已保存；下一轮对话生效')));
     }
   }
 }

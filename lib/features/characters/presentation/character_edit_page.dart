@@ -1,6 +1,10 @@
 /// 角色编辑页：基础 / 档案 / 高级三页签，手动编辑完整角色档案与立绘。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -52,8 +56,10 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
   late List<String> _tags;
 
   Uint8List? _pendingAvatar;
-  final List<({TextEditingController controller, String oldValue, String label})>
-      _aiUndo = [];
+  final List<
+    ({TextEditingController controller, String oldValue, String label})
+  >
+  _aiUndo = [];
 
   /// PopScope 需要显式放行才能 pop（保存/删除/确认离开时置 true）。
   bool _allowPop = false;
@@ -111,38 +117,40 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
         },
         child: Scaffold(
           appBar: AppBar(
-            title: Text(widget.character == null ? '新建角色' : '编辑角色'),
+            title: Text(widget.character == null ? tr('新建角色') : tr('编辑角色')),
             actions: [
               IconButton(
-                tooltip: 'AI 角色工坊',
+                tooltip: tr('AI 角色工坊'),
                 icon: const Icon(Icons.auto_awesome_outlined),
                 onPressed: _openWorkshop,
               ),
               if (_aiUndo.isNotEmpty)
                 IconButton(
-                  tooltip: '撤销上一次 AI 改写',
+                  tooltip: tr('撤销上一次 AI 改写'),
                   onPressed: _undoLastAi,
                   icon: const Icon(Icons.undo),
                 ),
               PopupMenuButton<CharacterCardFormat>(
-                tooltip: '导出角色卡',
+                tooltip: tr('导出角色卡'),
                 icon: const Icon(Icons.ios_share),
                 onSelected: _exportCard,
                 itemBuilder: (_) => [
                   for (final format in CharacterCardFormat.values)
                     PopupMenuItem(
                       value: format,
-                      child: Text('导出 ${format.label}'),
+                      child: Text(
+                        trArgs('导出 {format}', {'format': tr(format.label)}),
+                      ),
                     ),
                 ],
               ),
-              TextButton(onPressed: _save, child: const Text('保存')),
+              TextButton(onPressed: _save, child: const AppText('保存')),
             ],
-            bottom: const TabBar(
+            bottom: TabBar(
               tabs: [
-                Tab(text: '基础'),
-                Tab(text: '档案'),
-                Tab(text: '高级'),
+                Tab(text: tr('基础')),
+                Tab(text: tr('档案')),
+                Tab(text: tr('高级')),
               ],
             ),
           ),
@@ -178,14 +186,14 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
           ),
         ),
         const SizedBox(height: 8),
-        const Center(child: Text('点击设置立绘')),
+        const Center(child: AppText('点击设置立绘')),
         const SizedBox(height: 16),
         if (widget.character != null) ...[
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.psychology_outlined),
-            title: const Text('记忆与用户画像'),
-            subtitle: const Text('查看 TA 记住的事，以及 TA 眼中的你'),
+            title: const AppText('记忆与用户画像'),
+            subtitle: const AppText('查看 TA 记住的事，以及 TA 眼中的你'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(
@@ -199,8 +207,8 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.menu_book_outlined),
-            title: const Text('世界书'),
-            subtitle: const Text('关键词命中的设定才注入，节省上下文'),
+            title: const AppText('世界书'),
+            subtitle: const AppText('关键词命中的设定才注入，节省上下文'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(
@@ -214,8 +222,8 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.emoji_emotions_outlined),
-            title: const Text('表情包库'),
-            subtitle: const Text('按心情上传贴纸，聊天时自动发送'),
+            title: const AppText('表情包库'),
+            subtitle: const AppText('按心情上传贴纸，聊天时自动发送'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(
@@ -246,12 +254,12 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('基础信息', style: theme.textTheme.titleMedium),
+            AppText('基础信息', style: theme.textTheme.titleMedium),
             const SizedBox(height: 12),
             TextField(
               controller: _name,
               decoration: InputDecoration(
-                labelText: '名字 *',
+                labelText: tr('名字 *'),
                 border: const OutlineInputBorder(),
                 suffixIcon: _aiSuffix('name', '名字', _name),
               ),
@@ -289,14 +297,14 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('角色人设', style: theme.textTheme.titleMedium),
+            AppText('角色人设', style: theme.textTheme.titleMedium),
             const SizedBox(height: 12),
             TextField(
               controller: _description,
               minLines: 3,
               maxLines: 8,
               decoration: InputDecoration(
-                labelText: '描述（外貌、背景等）',
+                labelText: tr('描述（外貌、背景等）'),
                 border: const OutlineInputBorder(),
                 suffixIcon: _aiSuffix('description', '描述', _description),
               ),
@@ -307,7 +315,7 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
               minLines: 3,
               maxLines: 8,
               decoration: InputDecoration(
-                labelText: '性格',
+                labelText: tr('性格'),
                 border: const OutlineInputBorder(),
                 suffixIcon: _aiSuffix('personality', '性格', _personality),
               ),
@@ -318,7 +326,7 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
               minLines: 2,
               maxLines: 6,
               decoration: InputDecoration(
-                labelText: '场景背景',
+                labelText: tr('场景背景'),
                 border: const OutlineInputBorder(),
                 suffixIcon: _aiSuffix('scenario', '场景背景', _scenario),
               ),
@@ -329,7 +337,7 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
               minLines: 2,
               maxLines: 6,
               decoration: InputDecoration(
-                labelText: '开场白（角色先说的话）',
+                labelText: tr('开场白（角色先说的话）'),
                 border: const OutlineInputBorder(),
                 suffixIcon: _aiSuffix('firstMessage', '开场白', _firstMessage),
               ),
@@ -340,8 +348,8 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
               minLines: 3,
               maxLines: 8,
               decoration: InputDecoration(
-                labelText: '对话示例（可选）',
-                hintText: '例如：\n{{user}}：你好\n{{char}}：哼，谁要跟你打招呼啊。',
+                labelText: tr('对话示例（可选）'),
+                hintText: tr('例如：\n{{user}}：你好\n{{char}}：哼，谁要跟你打招呼啊。'),
                 border: const OutlineInputBorder(),
                 suffixIcon: _aiSuffix(
                   'exampleDialogue',
@@ -362,8 +370,8 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         leading: const Icon(Icons.forum_outlined),
-        title: Text('备用开场白（${_alternates.length}）'),
-        subtitle: const Text('聊天页可切换；主开场白在上面'),
+        title: Text(trArgs('备用开场白（{n}）', {'n': '${_alternates.length}'})),
+        subtitle: const AppText('聊天页可切换；主开场白在上面'),
         maintainState: true,
         childrenPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
         children: [
@@ -379,13 +387,13 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
                       minLines: 2,
                       maxLines: 4,
                       decoration: InputDecoration(
-                        labelText: '备用开场白 ${i + 1}',
+                        labelText: trArgs('备用开场白 {n}', {'n': '${i + 1}'}),
                         border: const OutlineInputBorder(),
                       ),
                     ),
                   ),
                   IconButton(
-                    tooltip: '删除备用开场白',
+                    tooltip: tr('删除备用开场白'),
                     onPressed: () => _removeAlternate(i),
                     icon: const Icon(Icons.delete_outline),
                   ),
@@ -397,7 +405,7 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
             child: TextButton.icon(
               onPressed: _addAlternate,
               icon: const Icon(Icons.add),
-              label: const Text('添加备用开场白'),
+              label: const AppText('添加备用开场白'),
             ),
           ),
         ],
@@ -416,17 +424,17 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
           children: [
             Row(
               children: [
-                Text('标签', style: theme.textTheme.titleMedium),
+                AppText('标签', style: theme.textTheme.titleMedium),
                 const Spacer(),
                 TextButton.icon(
                   onPressed: _addTag,
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('添加'),
+                  label: const AppText('添加'),
                 ),
               ],
             ),
             if (_tags.isEmpty)
-              Text(
+              AppText(
                 '用于角色库筛选与导出。',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
@@ -472,7 +480,12 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
                 Expanded(child: _profileField('appearance.body', '体型')),
               ],
             ),
-            _profileField('appearance.features', '外貌特征', minLines: 2, maxLines: 4),
+            _profileField(
+              'appearance.features',
+              '外貌特征',
+              minLines: 2,
+              maxLines: 4,
+            ),
           ],
         ),
         _section(
@@ -502,8 +515,18 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
           children: [
             _profileField('relationships.userRelation', '与用户的关系'),
             _profileField('relationships.initialCloseness', '初始亲密度'),
-            _profileField('relationships.direction', '关系走向', minLines: 2, maxLines: 4),
-            _profileField('relationships.others', '其他关系', minLines: 2, maxLines: 4),
+            _profileField(
+              'relationships.direction',
+              '关系走向',
+              minLines: 2,
+              maxLines: 4,
+            ),
+            _profileField(
+              'relationships.others',
+              '其他关系',
+              minLines: 2,
+              maxLines: 4,
+            ),
           ],
         ),
         _section(
@@ -513,7 +536,12 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
             _profileField('language.tone', '语气'),
             _profileField('language.habits', '说话习惯', minLines: 2, maxLines: 4),
             _profileField('language.verbalTics', '口癖'),
-            _profileField('language.commonPhrases', '常用表达', minLines: 2, maxLines: 4),
+            _profileField(
+              'language.commonPhrases',
+              '常用表达',
+              minLines: 2,
+              maxLines: 4,
+            ),
             _profileField('language.taboos', '表达禁忌', minLines: 2, maxLines: 4),
           ],
         ),
@@ -524,7 +552,12 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
             _profileField('interaction.replyLength', '回复长度'),
             _profileField('interaction.initiative', '主动性'),
             _profileField('interaction.emotionExpression', '情绪表达'),
-            _profileField('interaction.behaviorTendency', '行为倾向', minLines: 2, maxLines: 4),
+            _profileField(
+              'interaction.behaviorTendency',
+              '行为倾向',
+              minLines: 2,
+              maxLines: 4,
+            ),
           ],
         ),
         const SizedBox(height: 32),
@@ -584,24 +617,24 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
             children: [
               ListTile(
                 leading: const Icon(Icons.inventory_2_outlined),
-                title: const Text('第三方 / 未识别扩展'),
-                subtitle: const Text('导入时原样保留，导出时合并'),
+                title: const AppText('第三方 / 未识别扩展'),
+                subtitle: const AppText('导入时原样保留，导出时合并'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _showExtensions,
               ),
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.history),
-                title: const Text('版本历史'),
-                subtitle: const Text('保存时自动快照，可查看与恢复'),
+                title: const AppText('版本历史'),
+                subtitle: const AppText('保存时自动快照，可查看与恢复'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _openVersions,
               ),
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.ios_share),
-                title: const Text('导出角色卡'),
-                subtitle: const Text('ST V2/V3 JSON、PNG'),
+                title: const AppText('导出角色卡'),
+                subtitle: const AppText('ST V2/V3 JSON、PNG'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _pickExportFormat,
               ),
@@ -615,7 +648,7 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
               foregroundColor: theme.colorScheme.error,
             ),
             icon: const Icon(Icons.delete_outline),
-            label: const Text('删除角色'),
+            label: const AppText('删除角色'),
             onPressed: _delete,
           ),
         ],
@@ -636,16 +669,16 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('档案用量', style: theme.textTheme.titleMedium),
+            AppText('档案用量', style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
-            _usageRow('档案分区块', '约 $profileTokens token'),
-            _usageRow('卡内系统提示', '$promptChars / 2000 字符'),
-            _usageRow('历史后置指令', '$postChars / 1000 字符'),
+            _usageRow('档案分区块', trArgs('约 {n} token', {'n': '$profileTokens'})),
+            _usageRow('卡内系统提示', trArgs('{n} / 2000 字符', {'n': '$promptChars'})),
+            _usageRow('历史后置指令', trArgs('{n} / 1000 字符', {'n': '$postChars'})),
             const SizedBox(height: 8),
             Text(
               profileTokens > 1200
-                  ? '档案较长，聊天时会按窗口 12%（最多 1200 token）截断。'
-                  : '档案块按窗口 12% 注入（最少 300 / 最多 1200 token）。',
+                  ? tr('档案较长，聊天时会按窗口 12%（最多 1200 token）截断。')
+                  : tr('档案块按窗口 12% 注入（最少 300 / 最多 1200 token）。'),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -662,7 +695,7 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
         children: [
-          Expanded(child: Text(label)),
+          Expanded(child: Text(tr(label))),
           Text(
             value,
             style: theme.textTheme.bodySmall?.copyWith(
@@ -692,8 +725,8 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
       minLines: minLines,
       maxLines: maxLines,
       decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
+        labelText: tr(label),
+        hintText: hint == null ? null : tr(hint),
         border: const OutlineInputBorder(),
       ),
     );
@@ -710,7 +743,7 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         leading: Icon(icon),
-        title: Text(title),
+        title: Text(tr(title)),
         initiallyExpanded: initiallyExpanded,
         maintainState: true,
         childrenPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -834,18 +867,18 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
   }
 
   Character get _draftCharacter => _character.copyWith(
-        name: _name.text,
-        description: _description.text,
-        personality: _personality.text,
-        scenario: _scenario.text,
-        firstMessage: _firstMessage.text,
-        exampleDialogue: _exampleDialogue.text,
-        alternateGreetings: [
-          for (final c in _alternates)
-            if (c.text.trim().isNotEmpty) c.text.trim(),
-        ],
-        profile: _buildProfile(),
-      );
+    name: _name.text,
+    description: _description.text,
+    personality: _personality.text,
+    scenario: _scenario.text,
+    firstMessage: _firstMessage.text,
+    exampleDialogue: _exampleDialogue.text,
+    alternateGreetings: [
+      for (final c in _alternates)
+        if (c.text.trim().isNotEmpty) c.text.trim(),
+    ],
+    profile: _buildProfile(),
+  );
 
   bool get _hasChanges {
     final draft = _draftCharacter;
@@ -876,7 +909,7 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
     TextEditingController controller,
   ) {
     return IconButton(
-      tooltip: 'AI 改写',
+      tooltip: tr('AI 改写'),
       icon: const Icon(Icons.auto_fix_high, size: 20),
       onPressed: () => _aiRewrite(field, label, controller),
     );
@@ -900,13 +933,17 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
       ),
     );
     if (!mounted || value == null) return;
-    _aiUndo.add(
-      (controller: controller, oldValue: controller.text, label: label),
-    );
+    _aiUndo.add((
+      controller: controller,
+      oldValue: controller.text,
+      label: label,
+    ));
     controller.text = value;
     setState(() {});
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('已替换「$label」，保存后才会写入角色卡')),
+      SnackBar(
+        content: Text(trArgs('已替换「{label}」，保存后才会写入角色卡', {'label': tr(label)})),
+      ),
     );
   }
 
@@ -916,7 +953,9 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
     last.controller.text = last.oldValue;
     setState(() {});
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('已撤销「${last.label}」的 AI 改写')),
+      SnackBar(
+        content: Text(trArgs('已撤销「{label}」的 AI 改写', {'label': tr(last.label)})),
+      ),
     );
   }
 
@@ -936,24 +975,24 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
     final value = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('添加标签'),
+        title: const AppText('添加标签'),
         content: TextField(
           controller: controller,
           autofocus: true,
-          decoration: const InputDecoration(
-            labelText: '标签',
-            hintText: '校园 / 傲娇 / 奇幻',
+          decoration: InputDecoration(
+            labelText: tr('标签'),
+            hintText: tr('校园 / 傲娇 / 奇幻'),
           ),
           onSubmitted: (v) => Navigator.pop(context, v),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
+            child: const AppText('取消'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('添加'),
+            child: const AppText('添加'),
           ),
         ],
       ),
@@ -963,7 +1002,7 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
     if (tag.isEmpty || !mounted) return;
     if (_tags.contains(tag)) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('标签已存在')));
+          .showSnackBar(const SnackBar(content: AppText('标签已存在')));
       return;
     }
     setState(() => _tags.add(tag));
@@ -971,9 +1010,8 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
 
   Future<void> _openWorkshop() async {
     if (widget.character == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先保存角色，再使用 AI 工坊')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: AppText('请先保存角色，再使用 AI 工坊')));
       return;
     }
     // 带上当前未保存的编辑内容，避免工坊基于旧值改写后覆盖用户修改。
@@ -1000,22 +1038,20 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
   void _showExtensions() {
     final extensions = _character.extensions;
     final text = extensions.isEmpty
-        ? '（无）'
+        ? tr('（无）')
         : const JsonEncoder.withIndent('  ').convert(extensions.toJson());
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('第三方 / 未识别扩展'),
+        title: const AppText('第三方 / 未识别扩展'),
         content: SizedBox(
           width: double.maxFinite,
-          child: SingleChildScrollView(
-            child: SelectableText(text),
-          ),
+          child: SingleChildScrollView(child: SelectableText(text)),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('关闭'),
+            child: const AppText('关闭'),
           ),
         ],
       ),
@@ -1032,13 +1068,11 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
           children: [
             for (final format in CharacterCardFormat.values)
               ListTile(
-                leading: Icon(
-                  switch (format) {
-                    CharacterCardFormat.png => Icons.image_outlined,
-                    _ => Icons.data_object,
-                  },
-                ),
-                title: Text(format.label),
+                leading: Icon(switch (format) {
+                  CharacterCardFormat.png => Icons.image_outlined,
+                  _ => Icons.data_object,
+                }),
+                title: Text(tr(format.label)),
                 onTap: () => Navigator.pop(context, format),
               ),
           ],
@@ -1067,7 +1101,7 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
     final cropped = await Navigator.of(context).push<Uint8List>(
       MaterialPageRoute(
         builder: (_) =>
-            ImageCropPage(imageBytes: bytes, aspectRatio: 1, title: '裁剪立绘'),
+            ImageCropPage(imageBytes: bytes, aspectRatio: 1, title: tr('裁剪立绘')),
       ),
     );
     if (cropped == null || !mounted) return;
@@ -1078,7 +1112,7 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
     final name = _name.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('名字不能为空')));
+          .showSnackBar(const SnackBar(content: AppText('名字不能为空')));
       return;
     }
     final repo = ref.read(characterRepositoryProvider);
@@ -1095,8 +1129,9 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
   }
 
   Future<void> _reloadFromDb() async {
-    final latest =
-        await ref.read(characterRepositoryProvider).getById(_character.id);
+    final latest = await ref
+        .read(characterRepositoryProvider)
+        .getById(_character.id);
     if (latest == null || !mounted) return;
     final oldAlternates = _alternates;
     final newAlternates = [
@@ -1136,16 +1171,16 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
     final leave = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('放弃未保存的修改？'),
-        content: const Text('当前角色有未保存的改动，离开后会丢失。'),
+        title: const AppText('放弃未保存的修改？'),
+        content: const AppText('当前角色有未保存的改动，离开后会丢失。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('继续编辑'),
+            child: const AppText('继续编辑'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('放弃并离开'),
+            child: const AppText('放弃并离开'),
           ),
         ],
       ),
@@ -1166,7 +1201,7 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
     final draft = _draftCharacter;
     if (draft.name.trim().isEmpty) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('名字不能为空')));
+          .showSnackBar(const SnackBar(content: AppText('名字不能为空')));
       return;
     }
 
@@ -1175,9 +1210,8 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
       avatarBytes = await _avatarBytes();
       if (avatarBytes == null) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('PNG 角色卡需要先设置立绘')),
-          );
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: AppText('PNG 角色卡需要先设置立绘')));
         }
         return;
       }
@@ -1195,26 +1229,25 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
             includeXinyuExtension: includeXinyu,
           );
           return AlertDialog(
-            title: Text('导出 ${format.label}'),
+            title: Text(trArgs('导出 {format}', {'format': tr(format.label)})),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('以下数据不会写入角色卡：'),
+                  const AppText('以下数据不会写入角色卡：'),
                   const SizedBox(height: 8),
                   for (final warning in warnings)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
-                      child: Text('· $warning'),
+                      child: Text('· ${tr(warning)}'),
                     ),
                   const SizedBox(height: 8),
                   CheckboxListTile(
                     value: includeXinyu,
-                    onChanged: (v) =>
-                        setState(() => includeXinyu = v ?? true),
-                    title: const Text('写入心语扩展（便于导回心语）'),
-                    subtitle: const Text('第三方软件可能忽略；关闭后档案分区会丢失。'),
+                    onChanged: (v) => setState(() => includeXinyu = v ?? true),
+                    title: const AppText('写入心语扩展（便于导回心语）'),
+                    subtitle: const AppText('第三方软件可能忽略；关闭后档案分区会丢失。'),
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
                   ),
@@ -1224,11 +1257,11 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('取消'),
+                child: const AppText('取消'),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('导出'),
+                child: const AppText('导出'),
               ),
             ],
           );
@@ -1266,13 +1299,16 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
       await shareBytes(export.bytes, export.fileName);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已生成 ${export.fileName}')),
+          SnackBar(
+            content: Text(trArgs('已生成 {file}', {'file': export.fileName})),
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('导出失败：$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(trArgs('导出失败：{e}', {'e': '$e'}))),
+        );
       }
     }
   }
@@ -1291,16 +1327,20 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('删除角色'),
-        content: Text('确定删除「${_character.name}」？已绑定的会话将转为普通聊天，不再按 TA 的人设回复。'),
+        title: const AppText('删除角色'),
+        content: Text(
+          trArgs('确定删除「{name}」？已绑定的会话将转为普通聊天，不再按 TA 的人设回复。', {
+            'name': _character.name,
+          }),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
+            child: const AppText('取消'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('删除'),
+            child: const AppText('删除'),
           ),
         ],
       ),
@@ -1346,7 +1386,7 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
   Future<void> _generate() async {
     final instruction = _instruction.text.trim();
     if (instruction.isEmpty) {
-      setState(() => _error = '先写下想怎么改，例如「更嘴硬心软一点」');
+      setState(() => _error = tr('先写下想怎么改，例如「更嘴硬心软一点」'));
       return;
     }
     setState(() {
@@ -1394,10 +1434,12 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
                 ),
               ),
             ),
-            Text('AI 改写 · ${widget.fieldLabel}',
-                style: theme.textTheme.titleLarge),
-            const SizedBox(height: 4),
             Text(
+              trArgs('AI 改写 · {field}', {'field': tr(widget.fieldLabel)}),
+              style: theme.textTheme.titleLarge,
+            ),
+            const SizedBox(height: 4),
+            AppText(
               '只生成建议，不会自动保存；替换后请点右上角「保存」。',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
@@ -1405,7 +1447,7 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
             ),
             if (widget.field == 'name') ...[
               const SizedBox(height: 8),
-              Text(
+              AppText(
                 '名字会影响会话识别，建议确认后再替换。',
                 style: TextStyle(color: theme.colorScheme.error),
               ),
@@ -1417,9 +1459,9 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
               minLines: 2,
               maxLines: 4,
               enabled: !_loading,
-              decoration: const InputDecoration(
-                labelText: '想怎么改？',
-                hintText: '例如：更像傲娇大小姐，少一点解释，多一点动作描写',
+              decoration: InputDecoration(
+                labelText: tr('想怎么改？'),
+                hintText: tr('例如：更像傲娇大小姐，少一点解释，多一点动作描写'),
                 border: OutlineInputBorder(),
               ),
             ),
@@ -1429,11 +1471,11 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
             ],
             if (_result != null) ...[
               const SizedBox(height: 16),
-              Text('原文', style: theme.textTheme.labelLarge),
+              AppText('原文', style: theme.textTheme.labelLarge),
               const SizedBox(height: 6),
               _PreviewBox(text: widget.currentValue),
               const SizedBox(height: 12),
-              Text('建议', style: theme.textTheme.labelLarge),
+              AppText('建议', style: theme.textTheme.labelLarge),
               const SizedBox(height: 6),
               _PreviewBox(text: _result!),
             ],
@@ -1448,7 +1490,7 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.auto_fix_high),
-                label: Text(_loading ? '生成中…' : '生成'),
+                label: Text(_loading ? tr('生成中…') : tr('生成')),
               )
             else
               Row(
@@ -1456,7 +1498,7 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: _loading ? null : () => Navigator.pop(context),
-                      child: const Text('放弃'),
+                      child: const AppText('放弃'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -1465,7 +1507,7 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
                       onPressed: _loading
                           ? null
                           : () => Navigator.pop(context, _result),
-                      child: const Text('替换此字段'),
+                      child: const AppText('替换此字段'),
                     ),
                   ),
                 ],
@@ -1474,7 +1516,7 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
               const SizedBox(height: 8),
               TextButton(
                 onPressed: _loading ? null : _generate,
-                child: const Text('重新生成'),
+                child: const AppText('重新生成'),
               ),
             ],
           ],
@@ -1502,7 +1544,7 @@ class _PreviewBox extends StatelessWidget {
       ),
       child: SingleChildScrollView(
         child: SelectableText(
-          text.isEmpty ? '（空）' : text,
+          text.isEmpty ? tr('（空）') : text,
           style: theme.textTheme.bodyMedium,
         ),
       ),

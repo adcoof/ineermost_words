@@ -38,16 +38,16 @@ class _FakeApi implements ChatApiClient {
 }
 
 Character _base() => Character(
-      id: 'c1',
-      name: '星野雀',
-      description: '银白短发的傲娇大小姐',
-      personality: '嘴硬心软',
-      scenario: '放学后的天台',
-      firstMessage: '……你怎么又来了？',
-      exampleDialogue: '{{user}}：你好\n{{char}}：哼。',
-      createdAt: DateTime(2026, 1, 1),
-      updatedAt: DateTime(2026, 1, 1),
-    );
+  id: 'c1',
+  name: '星野雀',
+  description: '银白短发的傲娇大小姐',
+  personality: '嘴硬心软',
+  scenario: '放学后的天台',
+  firstMessage: '……你怎么又来了？',
+  exampleDialogue: '{{user}}：你好\n{{char}}：哼。',
+  createdAt: DateTime(2026, 1, 1),
+  updatedAt: DateTime(2026, 1, 1),
+);
 
 Future<AppDatabase> _dbWithProfile({bool withProfile = true}) async {
   final db = AppDatabase.forTesting(NativeDatabase.memory());

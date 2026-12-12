@@ -8,21 +8,21 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   Character ch(String id, String name) => Character(
-        id: id,
-        name: name,
-        createdAt: DateTime(2026),
-        updatedAt: DateTime(2026),
-      );
+    id: id,
+    name: name,
+    createdAt: DateTime(2026),
+    updatedAt: DateTime(2026),
+  );
 
   Conversation conv({required String id, String? characterId}) => Conversation(
-        id: id,
-        title: id,
-        characterId: characterId,
-        apiProfileId: 'p1',
-        createdAt: DateTime(2026),
-        updatedAt: DateTime(2026),
-        archived: false,
-      );
+    id: id,
+    title: id,
+    characterId: characterId,
+    apiProfileId: 'p1',
+    createdAt: DateTime(2026),
+    updatedAt: DateTime(2026),
+    archived: false,
+  );
 
   test('charactersWithConversations：保序过滤，无会话角色与孤儿 id 不出现', () {
     final chars = [ch('c1', '星野雀'), ch('c2', '芽衣'), ch('c3', '没会话的')];

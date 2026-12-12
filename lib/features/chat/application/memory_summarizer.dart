@@ -12,6 +12,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show debugPrint;
 
+import '../../characters/application/memory_doc.dart';
 import '../../characters/data/character_repository.dart';
 import '../../characters/domain/memory_fact.dart';
 import '../../settings/data/api_profile_repository.dart';
@@ -24,12 +25,6 @@ const int kMemoryUpdateThreshold = 6;
 
 /// 单次摘要输入的增量消息条数上限。
 const int kMemoryInputMaxMessages = 80;
-
-/// 近期记忆（`memory_summary`）字数上限。
-const int kMemorySummaryMaxChars = 800;
-
-/// 「角色眼中的用户」画像字数上限。
-const int kUserSummaryMaxChars = 500;
 
 /// 近期细节只保留最近 N 天，更早的只留事实。
 const int kRecentMemoryDays = 3;
@@ -113,7 +108,8 @@ class MemorySummarizer {
     );
     if (conversations.isEmpty) return;
 
-    final pending = <({Conversation conversation, List<ChatMessage> messages})>[];
+    final pending =
+        <({Conversation conversation, List<ChatMessage> messages})>[];
     var total = 0;
     for (final c in conversations) {
       final msgs = await chatRepo.getDoneMessagesAfter(
@@ -153,6 +149,16 @@ class MemorySummarizer {
     final watermark = DateTime.now(); // 调 LLM 前捕获，成功才推进。
     final transcript = _buildTranscript(groups, raw, character.name);
 
+    // 喂给模型的旧记忆只需大纲，按提示词预算裁剪；本地保存的完整版
+    // 留给记忆页展示。
+    final promptMemory = truncateMemoryDoc(
+      memory.summary,
+      kMemorySummaryPromptMaxChars,
+    );
+    final promptUser = truncateMemoryDoc(
+      memory.userSummary,
+      kUserSummaryPromptMaxChars,
+    );
     final output = StringBuffer();
     await for (final delta in api.streamChat(
       profile: profile,
@@ -184,11 +190,11 @@ class MemorySummarizer {
           role: 'user',
           content:
               '现有近期记忆：'
-              '${memory.summary.trim().isEmpty ? '（暂无）' : memory.summary}\n\n'
+              '${promptMemory.isEmpty ? '（暂无）' : promptMemory}\n\n'
               '现有长期事实：\n'
-              '${facts.isEmpty ? '（暂无）' : facts.take(60).map((f) => '[${_ymd(f.occurredAt)}] ${f.fact}').join('\n')}\n\n'
+              '${facts.isEmpty ? '（暂无）' : _renderFactsForPrompt(facts)}\n\n'
               '现有对用户的了解：'
-              '${memory.userSummary.trim().isEmpty ? '（暂无）' : memory.userSummary}\n\n'
+              '${promptUser.isEmpty ? '（暂无）' : promptUser}\n\n'
               '新增对话：\n$transcript',
         ),
       ],
@@ -216,17 +222,18 @@ class MemorySummarizer {
     }
 
     final parsed = _parseSections(rawOutput);
-    final recent = _truncateDoc(
+    // 保存完整正文（仅设安全上限）；提示词注入时才按 800/500 字裁剪。
+    final recent = truncateMemoryDoc(
       parsed.recent?.trim().isNotEmpty == true
           ? parsed.recent!.trim()
           : memory.summary,
-      kMemorySummaryMaxChars,
+      kMemorySummaryStoreMaxChars,
     );
-    final userSummary = _truncateDoc(
+    final userSummary = truncateMemoryDoc(
       parsed.user?.trim().isNotEmpty == true
           ? parsed.user!.trim()
           : memory.userSummary,
-      kUserSummaryMaxChars,
+      kUserSummaryStoreMaxChars,
     );
     if (recent.isEmpty && userSummary.isEmpty) {
       debugPrint('memory summarizer: no usable section, keep old docs');
@@ -292,8 +299,7 @@ class MemorySummarizer {
       for (final m in msgs) {
         final text = m.contentWithImageNote;
         // 纯图消息若附图文件已不可用，仍保留图片摘要文本。
-        final rendered =
-            text.trim().isEmpty && m.imageSummary.trim().isNotEmpty
+        final rendered = text.trim().isEmpty && m.imageSummary.trim().isNotEmpty
             ? '[图片：${m.imageSummary.trim()}]'
             : text;
         sb.writeln(
@@ -311,8 +317,7 @@ class MemorySummarizer {
     return raw.split('\n').any((line) => _sectionKey(line) != null);
   }
 
-  bool _containsCjk(String text) =>
-      RegExp(r'[\u4e00-\u9fff]').hasMatch(text);
+  bool _containsCjk(String text) => RegExp(r'[\u4e00-\u9fff]').hasMatch(text);
 
   bool _looksLikeRejection(String text) {
     final lower = text.toLowerCase();
@@ -402,8 +407,8 @@ class MemorySummarizer {
       fact = text;
     }
     if (fact.isEmpty) return null;
-    if (fact.runes.length > 40) {
-      fact = String.fromCharCodes(fact.runes.take(40));
+    if (fact.runes.length > kMemoryFactStoreMaxChars) {
+      fact = truncateMemoryDoc(fact, kMemoryFactStoreMaxChars);
     }
     return (fact: fact, occurredAt: occurredAt);
   }
@@ -419,60 +424,43 @@ class MemorySummarizer {
     return false;
   }
 
-  String _normalizeFact(String value) => value
-      .toLowerCase()
-      .replaceAll(RegExp(r'[\s，。！？、,.!?;；:：""「」『』()（）\[\]【】]'), '');
+  String _normalizeFact(String value) => value.toLowerCase().replaceAll(
+    RegExp(r'[\s，。！？、,.!?;；:：""「」『』()（）\[\]【】]'),
+    '',
+  );
 
   double _bigramSimilarity(String a, String b) {
     final ra = a.runes.toList();
     final rb = b.runes.toList();
     if (ra.length < 2 || rb.length < 2) return a == b ? 1 : 0;
     final sa = <String>{
-      for (var i = 0; i < ra.length - 1; i++) String.fromCharCodes([ra[i], ra[i + 1]]),
+      for (var i = 0; i < ra.length - 1; i++)
+        String.fromCharCodes([ra[i], ra[i + 1]]),
     };
     final sb = <String>{
-      for (var i = 0; i < rb.length - 1; i++) String.fromCharCodes([rb[i], rb[i + 1]]),
+      for (var i = 0; i < rb.length - 1; i++)
+        String.fromCharCodes([rb[i], rb[i + 1]]),
     };
     final inter = sa.intersection(sb).length;
     final union = sa.union(sb).length;
     return union == 0 ? 0 : inter / union;
   }
 
-  /// 按节丢弃、再按句号截断；绝不从半个字/半句中间劈开。
-  String _truncateDoc(String doc, int maxChars) {
-    final text = doc.trim();
-    if (text.isEmpty || text.length <= maxChars) return text;
-    final lines = text.split('\n');
-    final sections = <List<String>>[];
-    var current = <String>[];
-    for (final line in lines) {
-      final isHeading = line.trim().startsWith('#');
-      if (isHeading && current.isNotEmpty) {
-        sections.add(current);
-        current = <String>[];
-      }
-      current.add(line);
-    }
-    if (current.isNotEmpty) sections.add(current);
-
-    final kept = <String>[];
+  /// 摘要器输入里的既有事实：单条截短、总长有界，避免长事实撑爆输入。
+  String _renderFactsForPrompt(List<MemoryFact> facts) {
+    const maxItems = 60;
+    const maxChars = 2400;
+    const perFact = 80;
+    final lines = <String>[];
     var used = 0;
-    for (final section in sections) {
-      final block = section.join('\n').trim();
-      if (block.isEmpty) continue;
-      final cost = block.length + 1;
-      if (kept.isNotEmpty && used + cost > maxChars) break;
-      kept.add(block);
-      used += cost;
+    for (final f in facts.take(maxItems)) {
+      final fact = truncateMemoryDoc(f.fact, perFact);
+      final line = '[${_ymd(f.occurredAt)}] $fact';
+      if (lines.isNotEmpty && used + line.length > maxChars) break;
+      lines.add(line);
+      used += line.length + 1;
     }
-    var out = kept.join('\n').trim();
-    if (out.length > maxChars) {
-      final cut = out.lastIndexOf(RegExp(r'[。！？\n]'), maxChars);
-      out = cut > maxChars ~/ 3
-          ? out.substring(0, cut + 1).trim()
-          : String.fromCharCodes(out.runes.take(maxChars)).trim();
-    }
-    return out;
+    return lines.join('\n');
   }
 
   static String _md(DateTime value) {

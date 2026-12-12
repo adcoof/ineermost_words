@@ -17,9 +17,9 @@ enum ChatRole {
   const ChatRole(this.wire);
 
   static ChatRole fromWire(String value) => ChatRole.values.firstWhere(
-        (r) => r.wire == value,
-        orElse: () => ChatRole.user,
-      );
+    (r) => r.wire == value,
+    orElse: () => ChatRole.user,
+  );
 }
 
 /// 消息状态。
@@ -32,10 +32,8 @@ enum MessageStatus {
 
   const MessageStatus(this.wire);
 
-  static MessageStatus fromWire(String value) => MessageStatus.values.firstWhere(
-        (s) => s.wire == value,
-        orElse: () => MessageStatus.done,
-      );
+  static MessageStatus fromWire(String value) => MessageStatus.values
+      .firstWhere((s) => s.wire == value, orElse: () => MessageStatus.done);
 }
 
 /// 消息种类（v8）：普通文本 vs 表情包（纯图，不进提示词/记忆/标题）。
@@ -48,9 +46,9 @@ enum MessageKind {
   const MessageKind(this.wire);
 
   static MessageKind fromWire(String value) => MessageKind.values.firstWhere(
-        (k) => k.wire == value,
-        orElse: () => MessageKind.text,
-      );
+    (k) => k.wire == value,
+    orElse: () => MessageKind.text,
+  );
 }
 
 /// 一条聊天消息。
@@ -130,22 +128,21 @@ class ChatMessage {
     String? imageSummary,
     MessageStatus? status,
     MessageKind? kind,
-  }) =>
-      ChatMessage(
-        id: id,
-        conversationId: conversationId,
-        role: role,
-        content: content ?? this.content,
-        rawContent: rawContent ?? this.rawContent,
-        emotionEvents: emotionEvents ?? this.emotionEvents,
-        imagePaths: imagePaths ?? this.imagePaths,
-        imageSummary: imageSummary ?? this.imageSummary,
-        status: status ?? this.status,
-        kind: kind ?? this.kind,
-        activeVariantId: activeVariantId,
-        speakerCharacterId: speakerCharacterId,
-        createdAt: createdAt,
-      );
+  }) => ChatMessage(
+    id: id,
+    conversationId: conversationId,
+    role: role,
+    content: content ?? this.content,
+    rawContent: rawContent ?? this.rawContent,
+    emotionEvents: emotionEvents ?? this.emotionEvents,
+    imagePaths: imagePaths ?? this.imagePaths,
+    imageSummary: imageSummary ?? this.imageSummary,
+    status: status ?? this.status,
+    kind: kind ?? this.kind,
+    activeVariantId: activeVariantId,
+    speakerCharacterId: speakerCharacterId,
+    createdAt: createdAt,
+  );
 }
 
 /// 一个会话。
@@ -194,6 +191,7 @@ class Conversation {
     this.groupBanterRounds = 2,
   });
 }
+
 /// 一条 assistant 消息的候选回复（v14）。
 class MessageVariant {
   final String id;

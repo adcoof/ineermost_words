@@ -111,8 +111,9 @@ class SseDecoder {
 /// UTF-8 多字节字符被 chunk 切断的情况由 [utf8.decoder] 处理。
 Stream<SseEvent> decodeSseStream(Stream<List<int>> byteStream) async* {
   final decoder = SseDecoder();
-  final lines =
-      byteStream.transform(utf8.decoder).transform(const LineSplitter());
+  final lines = byteStream
+      .transform(utf8.decoder)
+      .transform(const LineSplitter());
   await for (final line in lines) {
     for (final e in decoder.addLine(line)) {
       yield e;

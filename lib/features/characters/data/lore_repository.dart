@@ -41,9 +41,7 @@ class LoreRepository {
   }
 
   Future<void> save(LoreEntry entry) async {
-    await _db
-        .into(_db.loreEntries)
-        .insertOnConflictUpdate(_toCompanion(entry));
+    await _db.into(_db.loreEntries).insertOnConflictUpdate(_toCompanion(entry));
   }
 
   Future<void> delete(String id) async {
@@ -94,7 +92,11 @@ class LoreRepository {
     try {
       final raw = jsonDecode(row.keys);
       keys = raw is List
-          ? raw.whereType<String>().map((e) => e.trim()).where((e) => e.isNotEmpty).toList()
+          ? raw
+                .whereType<String>()
+                .map((e) => e.trim())
+                .where((e) => e.isNotEmpty)
+                .toList()
           : const [];
     } catch (_) {
       keys = const [];

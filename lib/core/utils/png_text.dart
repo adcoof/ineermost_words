@@ -14,7 +14,16 @@ class PngTextChunk {
   const PngTextChunk({required this.keyword, required this.text});
 }
 
-const List<int> _pngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+const List<int> _pngSignature = [
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+];
 
 /// 单块上限，防止异常文件把内存打满。
 const int _maxChunkBytes = 32 * 1024 * 1024;

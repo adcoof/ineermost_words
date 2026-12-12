@@ -1,5 +1,6 @@
 import 'package:ai_roleplay_chat/data/local/app_database.dart';
 import 'package:ai_roleplay_chat/features/settings/data/app_settings_repository.dart';
+import 'package:ai_roleplay_chat/l10n/app_language.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -62,5 +63,48 @@ void main() {
     expect(await repo.contextWindowOtherTokens(), 0);
     await repo.setContextWindowOtherTokens(999999);
     expect(await repo.contextWindowOtherTokens(), kContextWindowOtherMax);
+  });
+
+  test('用户昵称缺省空串，写入去除首尾空白并持久化', () async {
+    expect(await repo.userNickname(), '');
+    await repo.setUserNickname('  小明  ');
+    expect(await repo.userNickname(), '小明');
+    expect(await AppSettingsRepository(db).userNickname(), '小明');
+  });
+
+  test('用户头像路径缺省 null，写入去除空白，空串回退 null', () async {
+    expect(await repo.userAvatarPath(), isNull);
+    await repo.setUserAvatarPath('  /tmp/avatar.png  ');
+    expect(await repo.userAvatarPath(), '/tmp/avatar.png');
+    await repo.setUserAvatarPath('');
+    expect(await repo.userAvatarPath(), isNull);
+  });
+
+  test('界面语言：缺省跟随系统，写入后往返', () async {
+    expect(await repo.appLanguage(), AppLanguage.system);
+    await repo.setAppLanguage(AppLanguage.en);
+    expect(await repo.appLanguage(), AppLanguage.en);
+    await repo.setAppLanguage(AppLanguage.zh);
+    expect(await repo.appLanguage(), AppLanguage.zh);
+    await repo.setAppLanguage(AppLanguage.system);
+    expect(await repo.appLanguage(), AppLanguage.system);
+  });
+
+  test('Star 公告：未设置展示，七天内静默，过期恢复', () async {
+    expect(await repo.starAnnouncementSnoozed(), isFalse);
+
+    await repo.snoozeStarAnnouncement(
+      DateTime.now().add(const Duration(days: 7)),
+    );
+    expect(await repo.starAnnouncementSnoozed(), isTrue);
+
+    // 已过期（模拟七天后）：重新展示。
+    await repo.snoozeStarAnnouncement(
+      DateTime.now().subtract(const Duration(seconds: 1)),
+    );
+    expect(await repo.starAnnouncementSnoozed(), isFalse);
+
+    await repo.clearStarAnnouncementSnooze();
+    expect(await repo.starAnnouncementSnoozed(), isFalse);
   });
 }

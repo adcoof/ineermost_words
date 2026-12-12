@@ -30,6 +30,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -91,6 +93,8 @@ flutter:
     - assets/pet/haru_default.zip
     - assets/pet/HARU_LICENSE.txt
     - assets/branding/
+    - assets/nav/
+    - assets/default_characters/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

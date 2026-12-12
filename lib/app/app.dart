@@ -2,14 +2,18 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/widgets/glass.dart';
 import '../features/assets/presentation/assets_page.dart';
+import '../l10n/app_language.dart';
+import '../l10n/app_localizations.dart';
 import '../features/chat/presentation/conversation_list_page.dart';
 import '../features/characters/presentation/character_list_page.dart';
 import '../features/settings/presentation/settings_page.dart';
 import '../features/voice/presentation/voice_error_listener.dart';
+import 'announcement_dialog.dart';
 import 'providers.dart';
 import 'splash_page.dart';
 import 'theme.dart';
@@ -22,9 +26,24 @@ class AiRoleplayApp extends ConsumerWidget {
     // 主题跟随设置（未加载期间用默认深空紫）。
     final palette =
         ref.watch(themePaletteProvider).value ?? kThemePalettes.first;
+    final language = ref.watch(appLanguageProvider).value ?? AppLanguage.system;
+    // 供无 BuildContext 的控制器/错误文案使用；英文系统或显式英文 → en。
+    final systemCode =
+        WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+    AppLanguageState.code = language == AppLanguage.system
+        ? (systemCode == 'en' ? 'en' : 'zh')
+        : language.value;
     return MaterialApp(
-      title: '心语',
+      onGenerateTitle: (context) => AppLocalizations.of(context).tr('心语'),
       debugShowCheckedModeBanner: false,
+      locale: language.locale,
+      supportedLocales: const [Locale('zh'), Locale('en')],
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       // 每套 palette 自带亮度；不设 darkTheme 时 themeMode 两种模式都用它。
       theme: buildTheme(palette),
       home: SplashPage(next: const _MainShell()),
@@ -47,13 +66,28 @@ class _MainShellState extends ConsumerState<_MainShell> {
   void initState() {
     super.initState();
     // 内置默认桌宠种子（v8）：首次启动解压 APK 内 Haru 入库（幂等）。
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       ref.read(petModelRepositoryProvider).ensureDefaultModel();
+      ref.read(characterRepositoryProvider).ensureDefaultCharacter();
+      await _maybeShowStarAnnouncement();
     });
+  }
+
+  /// 启动公告：未被「七天内不再提示」静默时展示。
+  Future<void> _maybeShowStarAnnouncement() async {
+    if (!mounted) return;
+    final repo = ref.read(appSettingsRepositoryProvider);
+    if (!await shouldShowStarAnnouncement(repo)) return;
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => const StarAnnouncementDialog(),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
       body: VoiceErrorListener(
         child: IndexedStack(
@@ -75,27 +109,55 @@ class _MainShellState extends ConsumerState<_MainShell> {
         child: NavigationBar(
           backgroundColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
+          // 立绘图标需要比默认 24dp 更大的展示空间。
+          height: 88,
           selectedIndex: _index,
           onDestinationSelected: (i) => setState(() => _index = i),
-          destinations: const [
+          destinations: [
             NavigationDestination(
-              icon: Icon(Icons.chat_bubble_outline),
-              label: '聊天',
+              icon: const _NavIcon('assets/nav/chat.png'),
+              selectedIcon: const _NavIcon('assets/nav/chat_selected.png'),
+              label: l10n.tr('聊天'),
             ),
             NavigationDestination(
-              icon: Icon(Icons.auto_awesome_outlined),
-              label: '工坊',
+              icon: const _NavIcon('assets/nav/workshop.png'),
+              selectedIcon: const _NavIcon('assets/nav/workshop_selected.png'),
+              label: l10n.tr('工坊'),
             ),
             NavigationDestination(
-              icon: Icon(Icons.perm_media_outlined),
-              label: '资产',
+              icon: const _NavIcon('assets/nav/assets.png'),
+              selectedIcon: const _NavIcon('assets/nav/assets_selected.png'),
+              label: l10n.tr('资产'),
             ),
             NavigationDestination(
-              icon: Icon(Icons.settings_outlined),
-              label: '设置',
+              icon: const _NavIcon('assets/nav/settings.png'),
+              selectedIcon: const _NavIcon('assets/nav/settings_selected.png'),
+              label: l10n.tr('设置'),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// 底部导航图标：256px 透明立绘等比缩放；选中/未选中用不同表情。
+class _NavIcon extends StatelessWidget {
+  final String asset;
+
+  const _NavIcon(this.asset);
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 38,
+      height: 38,
+      child: Image.asset(
+        asset,
+        fit: BoxFit.contain,
+        // 38dp 图标按 4x 屏幕解码即可，避免常驻导航栏按 256px 原图占内存。
+        cacheWidth: 160,
+        filterQuality: FilterQuality.medium,
       ),
     );
   }

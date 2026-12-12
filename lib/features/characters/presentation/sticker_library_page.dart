@@ -4,6 +4,10 @@
 /// 聊天时按角色回复的最后一个情绪标签随机取一张自动发送。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -24,7 +28,7 @@ class StickerLibraryPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('表情包库')),
+      appBar: AppBar(title: const AppText('表情包库')),
       body: StreamBuilder<List<StickerRow>>(
         stream: ref
             .read(stickerRepositoryProvider)
@@ -40,7 +44,7 @@ class StickerLibraryPage extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(
+              AppText(
                 '为每个心情上传贴纸，角色回复带对应情绪时会自动发一张。'
                 '没有完全匹配的心情时会自动借用相近心情（如「哭泣」借用「哀」）。',
                 style: TextStyle(
@@ -94,7 +98,7 @@ class _MoodSection extends ConsumerWidget {
           Row(
             children: [
               Text(
-                label,
+                tr(label),
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
@@ -102,7 +106,7 @@ class _MoodSection extends ConsumerWidget {
               ),
               const SizedBox(width: 6),
               Text(
-                '${stickers.length} 张',
+                trArgs('{n} 张', {'n': '${stickers.length}'}),
                 style: TextStyle(
                   fontSize: 12,
                   color: scheme.onSurface.withValues(alpha: 0.45),
@@ -114,7 +118,7 @@ class _MoodSection extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           if (stickers.isEmpty)
-            Text(
+            AppText(
               '暂无贴纸',
               style: TextStyle(
                 fontSize: 12,
@@ -163,15 +167,15 @@ class _MoodSection extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('删除「$label」贴纸？'),
+        title: Text(trArgs('删除「{mood}」贴纸？', {'mood': tr(label)})),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
+            child: const AppText('取消'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('删除'),
+            child: const AppText('删除'),
           ),
         ],
       ),
@@ -191,7 +195,7 @@ class _AddButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return IconButton(
-      tooltip: '添加贴纸',
+      tooltip: tr('添加贴纸'),
       visualDensity: VisualDensity.compact,
       icon: const Icon(Icons.add_photo_alternate_outlined, size: 20),
       onPressed: () => _pick(context, ref),
@@ -211,7 +215,12 @@ class _AddButton extends ConsumerWidget {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('已添加 ${bytes.length} 张「$mood」贴纸'),
+          content: Text(
+            trArgs('已添加 {n} 张「{mood}」贴纸', {
+              'n': '${bytes.length}',
+              'mood': tr(kStickerMoods[mood] ?? mood),
+            }),
+          ),
           duration: const Duration(seconds: 1),
         ),
       );

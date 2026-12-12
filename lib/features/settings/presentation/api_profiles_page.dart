@@ -1,6 +1,10 @@
 /// API 供应商配置管理：列表、编辑、测试连接。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,17 +20,13 @@ class ApiProfilesPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final repo = ref.watch(apiProfileRepositoryProvider);
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('API 供应商'),
-      ),
+      appBar: AppBar(title: const AppText('API 供应商')),
       body: StreamBuilder<List<ApiProfile>>(
         stream: repo.watchAll(),
         builder: (context, snapshot) {
           final profiles = snapshot.data ?? const [];
           if (profiles.isEmpty) {
-            return const Center(
-              child: Text('还没有供应商配置，点右下角添加'),
-            );
+            return const Center(child: AppText('还没有供应商配置，点右下角添加'));
           }
           return ListView.separated(
             itemCount: profiles.length,
@@ -44,7 +44,8 @@ class ApiProfilesPage extends ConsumerWidget {
                 subtitle: Text('${p.model} · ${p.baseUrl}'),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
-                      builder: (_) => ApiProfileEditPage(profile: p)),
+                    builder: (_) => ApiProfileEditPage(profile: p),
+                  ),
                 ),
               );
             },
@@ -56,7 +57,8 @@ class ApiProfilesPage extends ConsumerWidget {
           final blank = ref.read(apiProfileRepositoryProvider).blank();
           Navigator.of(context).push(
             MaterialPageRoute(
-                builder: (_) => ApiProfileEditPage(profile: blank, isNew: true)),
+              builder: (_) => ApiProfileEditPage(profile: blank, isNew: true),
+            ),
           );
         },
         child: const Icon(Icons.add),
@@ -69,7 +71,11 @@ class ApiProfileEditPage extends ConsumerStatefulWidget {
   final ApiProfile profile;
   final bool isNew;
 
-  const ApiProfileEditPage({super.key, required this.profile, this.isNew = false});
+  const ApiProfileEditPage({
+    super.key,
+    required this.profile,
+    this.isNew = false,
+  });
 
   @override
   ConsumerState<ApiProfileEditPage> createState() => _ApiProfileEditPageState();
@@ -114,16 +120,17 @@ class _ApiProfileEditPageState extends ConsumerState<ApiProfileEditPage> {
   }
 
   ApiProfile _collect() => widget.profile.copyWith(
-        name: _name.text.trim().isEmpty ? '未命名' : _name.text.trim(),
-        baseUrl: _baseUrl.text.trim(),
-        apiKey: _apiKey.text.trim(),
-        model: _model.text.trim(),
-        temperature: double.tryParse(_temperature.text.trim()) ?? 1.0,
-        maxTokens: int.tryParse(_maxTokens.text.trim()),
-        extraHeaders:
-            _extraHeaders.text.trim().isEmpty ? '{}' : _extraHeaders.text.trim(),
-        isDefault: _isDefault,
-      );
+    name: _name.text.trim().isEmpty ? tr('未命名') : _name.text.trim(),
+    baseUrl: _baseUrl.text.trim(),
+    apiKey: _apiKey.text.trim(),
+    model: _model.text.trim(),
+    temperature: double.tryParse(_temperature.text.trim()) ?? 1.0,
+    maxTokens: int.tryParse(_maxTokens.text.trim()),
+    extraHeaders: _extraHeaders.text.trim().isEmpty
+        ? '{}'
+        : _extraHeaders.text.trim(),
+    isDefault: _isDefault,
+  );
 
   Future<void> _save() async {
     final repo = ref.read(apiProfileRepositoryProvider);
@@ -147,20 +154,18 @@ class _ApiProfileEditPageState extends ConsumerState<ApiProfileEditPage> {
     try {
       await api.testConnection(profile: _collect(), cancelToken: cancel);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('连接成功')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: AppText('连接成功')));
       }
     } on AppException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('连接失败：$e')),
+          SnackBar(content: Text(trArgs('连接失败：{error}', {'error': '$e'}))),
         );
       }
     } finally {
@@ -176,15 +181,17 @@ class _ApiProfileEditPageState extends ConsumerState<ApiProfileEditPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('删除供应商配置'),
-        content: Text('确定删除「${widget.profile.name}」？'),
+        title: const AppText('删除供应商配置'),
+        content: Text(trArgs('确定删除「{name}」？', {'name': widget.profile.name})),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消')),
+            onPressed: () => Navigator.pop(context, false),
+            child: const AppText('取消'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('删除')),
+            onPressed: () => Navigator.pop(context, true),
+            child: const AppText('删除'),
+          ),
         ],
       ),
     );
@@ -198,11 +205,11 @@ class _ApiProfileEditPageState extends ConsumerState<ApiProfileEditPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.isNew ? '添加供应商' : '编辑供应商'),
+        title: Text(tr(widget.isNew ? '添加供应商' : '编辑供应商')),
         actions: [
           if (!widget.isNew)
             IconButton(
-              tooltip: '删除',
+              tooltip: tr('删除'),
               icon: const Icon(Icons.delete_outline),
               onPressed: _delete,
             ),
@@ -213,12 +220,12 @@ class _ApiProfileEditPageState extends ConsumerState<ApiProfileEditPage> {
         children: [
           TextField(
             controller: _name,
-            decoration: const InputDecoration(labelText: '名称'),
+            decoration: InputDecoration(labelText: tr('名称')),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _baseUrl,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Base URL',
               hintText: 'https://api.deepseek.com/v1',
             ),
@@ -231,7 +238,8 @@ class _ApiProfileEditPageState extends ConsumerState<ApiProfileEditPage> {
               labelText: 'API Key',
               suffixIcon: IconButton(
                 icon: Icon(
-                    _obscureKey ? Icons.visibility_off : Icons.visibility),
+                  _obscureKey ? Icons.visibility_off : Icons.visibility,
+                ),
                 onPressed: () => setState(() => _obscureKey = !_obscureKey),
               ),
             ),
@@ -239,8 +247,8 @@ class _ApiProfileEditPageState extends ConsumerState<ApiProfileEditPage> {
           const SizedBox(height: 12),
           TextField(
             controller: _model,
-            decoration: const InputDecoration(
-              labelText: '模型名',
+            decoration: InputDecoration(
+              labelText: tr('模型名'),
               hintText: 'deepseek-chat',
             ),
           ),
@@ -250,9 +258,10 @@ class _ApiProfileEditPageState extends ConsumerState<ApiProfileEditPage> {
               Expanded(
                 child: TextField(
                   controller: _temperature,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'temperature'),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(labelText: 'temperature'),
                 ),
               ),
               const SizedBox(width: 12),
@@ -260,8 +269,7 @@ class _ApiProfileEditPageState extends ConsumerState<ApiProfileEditPage> {
                 child: TextField(
                   controller: _maxTokens,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                      labelText: 'max tokens（可空）'),
+                  decoration: InputDecoration(labelText: tr('max tokens（可空）')),
                 ),
               ),
             ],
@@ -270,15 +278,15 @@ class _ApiProfileEditPageState extends ConsumerState<ApiProfileEditPage> {
           TextField(
             controller: _extraHeaders,
             maxLines: 2,
-            decoration: const InputDecoration(
-              labelText: '额外请求头（JSON，可空）',
+            decoration: InputDecoration(
+              labelText: tr('额外请求头（JSON，可空）'),
               hintText: '{"X-Custom": "value"}',
             ),
           ),
           const SizedBox(height: 8),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('设为默认供应商'),
+            title: const AppText('设为默认供应商'),
             value: _isDefault,
             onChanged: (v) => setState(() => _isDefault = v),
           ),
@@ -289,15 +297,13 @@ class _ApiProfileEditPageState extends ConsumerState<ApiProfileEditPage> {
                 ? const SizedBox(
                     width: 16,
                     height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2))
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : const Icon(Icons.wifi_tethering),
-            label: const Text('测试连接'),
+            label: const AppText('测试连接'),
           ),
           const SizedBox(height: 8),
-          FilledButton.tonal(
-            onPressed: _save,
-            child: const Text('保存'),
-          ),
+          FilledButton.tonal(onPressed: _save, child: const AppText('保存')),
         ],
       ),
     );

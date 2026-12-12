@@ -106,8 +106,7 @@ void main() {
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
 
-    final loaded =
-        await CharacterRepository(db).getById(character.id);
+    final loaded = await CharacterRepository(db).getById(character.id);
     expect(loaded, isNotNull);
     expect(loaded!.profile.appearance.hair, '银白长发');
   });
@@ -146,10 +145,7 @@ void main() {
     await tester.tap(find.text('打开编辑页'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(
-      find.widgetWithText(TextField, '名字 *'),
-      '新名字',
-    );
+    await tester.enterText(find.widgetWithText(TextField, '名字 *'), '新名字');
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('放弃未保存的修改？'), findsOneWidget);

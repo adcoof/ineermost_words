@@ -1,6 +1,10 @@
 /// 聊天页：消息流 + 输入栏 + 流式状态 + 会话背景板。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
+
+import 'package:ai_roleplay_chat/l10n/app_text.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -22,6 +26,7 @@ import '../../pet/domain/pet_model.dart';
 import '../../pet/presentation/pet_overlay.dart';
 import '../../voice/application/voice_orchestrator.dart';
 import '../domain/models.dart';
+import 'chat_background_layout.dart';
 import 'chat_input_bar.dart';
 import 'context_usage_chip.dart';
 import 'group_roster_sheet.dart';
@@ -44,6 +49,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
   /// 群成员变更后递增，强制 _ChatTitle 重建并重新读参与者。
   int _groupRevision = 0;
+
+  /// 输入栏高度：只取键盘收起时的值，键盘弹出时背景板保持不动。
+  final GlobalKey _inputBarKey = GlobalKey();
+  double _inputBarHeight = 0;
 
   @override
   void initState() {
@@ -70,6 +79,21 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     super.dispose();
   }
 
+  /// 记录键盘收起时的输入栏高度（含 SafeArea）。
+  ///
+  /// 键盘弹出后 `ChatInputBar` 内部 SafeArea 的底边距会变化，若继续跟随
+  /// 测量，背景板底边会跳；因此只在键盘收起时更新。
+  void _syncInputBarHeight({required bool keyboardOpen}) {
+    if (!mounted || keyboardOpen) return;
+    final box = _inputBarKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final height = box.size.height;
+    if (_inputBarHeight != 0 && (height - _inputBarHeight).abs() < 0.5) {
+      return;
+    }
+    setState(() => _inputBarHeight = height);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ui = ref.watch(chatControllerProvider);
@@ -86,7 +110,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             content: Text(next.errorText!),
             behavior: SnackBarBehavior.floating,
             action: SnackBarAction(
-              label: conversationId == null ? '关闭' : '重试',
+              label: conversationId == null ? tr('关闭') : tr('重试'),
               onPressed: () {
                 final notifier = ref.read(chatControllerProvider.notifier);
                 notifier.clearError();
@@ -98,25 +122,34 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       }
     });
 
-    // 背景板铺在 Scaffold **之外**的整屏画布上（v8.1 真机反馈）：
-    // Scaffold 默认 resizeToAvoidBottomInset，键盘弹出时 body 会按
-    // viewInsets 缩高；背景若在 body 里就会跟着缩小、重新裁切（用户看到的
-    // "背景板同步缩小，这时才完整显示"）。放到外层 Stack 后背景始终是整屏
-    // 尺寸，键盘与 AppBar 都不再影响它的取景。
+    // 背景板铺在 Scaffold **之外**，但只占「顶栏之下、输入栏之上」：
+    // Scaffold 默认 resizeToAvoidBottomInset，键盘弹出只会改变 body；
+    // 背景不在 body 里，因此不会被键盘顶动，也不会随输入栏伸缩。
+    // 顶部留出 AppBar 高度，避免图片上沿被顶栏遮挡。
+    final media = MediaQuery.of(context);
+    final backgroundRect = chatBackgroundRect(
+      screen: media.size,
+      padding: media.padding,
+      inputBarHeight: _inputBarHeight,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncInputBarHeight(keyboardOpen: media.viewInsets.bottom > 0);
+    });
     return Stack(
       fit: StackFit.expand,
       children: [
         // 兜底底色：没有背景板时与主题页面底色一致。
         ColoredBox(color: Theme.of(context).scaffoldBackgroundColor),
         if (conversationId != null)
-          Positioned.fill(
+          Positioned.fromRect(
+            rect: backgroundRect,
             child: _BackgroundLayer(conversationId: conversationId),
           ),
         Scaffold(
-          // 透明底：让底层背景板透上来（AppBar 的玻璃模糊也才有内容可取样）。
+          // 透明底：让 body 区域的背景板透上来。
           backgroundColor: Colors.transparent,
           appBar: AppBar(
-            // 液态玻璃顶栏（v8）：透明底 + 背后模糊层；背景板上呈现毛玻璃。
+            // 液态玻璃顶栏（v8）：透明底 + 背后模糊层，保持半透明质感。
             backgroundColor: Colors.transparent,
             surfaceTintColor: Colors.transparent,
             flexibleSpace: const SizedBox.expand(
@@ -139,7 +172,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
               _VoiceToggle(conversationId: conversationId),
               // 窄屏（360dp）下顶栏放不下 5 个动作：换开场白/背景板/桌宠收进更多菜单。
               PopupMenuButton<String>(
-                tooltip: '更多',
+                tooltip: tr('更多'),
                 onSelected: (value) async {
                   switch (value) {
                     case 'greeting':
@@ -157,23 +190,23 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                   PopupMenuItem(
                     value: 'greeting',
                     enabled: conversationId != null,
-                    child: const Text('换开场白'),
+                    child: const AppText('换开场白'),
                   ),
                   PopupMenuItem(
                     value: 'background',
                     enabled: conversationId != null,
-                    child: const Text('背景板'),
+                    child: const AppText('背景板'),
                   ),
                   PopupMenuItem(
                     value: 'pet',
                     enabled: conversationId != null,
-                    child: const Text('桌宠'),
+                    child: const AppText('桌宠'),
                   ),
                 ],
               ),
               if (ui.isStreaming)
                 IconButton(
-                  tooltip: '停止',
+                  tooltip: tr('停止'),
                   icon: const Icon(Icons.stop_circle_outlined),
                   onPressed: () =>
                       ref.read(chatControllerProvider.notifier).stop(),
@@ -186,7 +219,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 children: [
                   Expanded(
                     child: conversationId == null
-                        ? const Center(child: Text('输入第一条消息开始对话'))
+                        ? const Center(child: AppText('输入第一条消息开始对话'))
                         : MessageList(
                             conversationId: conversationId,
                             onBranch: (messageId) async {
@@ -203,7 +236,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                             },
                           ),
                   ),
-                  const ChatInputBar(),
+                  ChatInputBar(key: _inputBarKey),
                 ],
               ),
               if (conversationId != null)
@@ -228,9 +261,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       onForceSpeaker: (characterId) {
         ref.read(chatControllerProvider.notifier).forceSpeaker(characterId);
         if (characterId != null && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('下一条消息将由所选群成员回复')),
-          );
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: AppText('下一条消息将由所选群成员回复')));
         }
       },
       onContinueGroup: (rounds) {
@@ -254,21 +286,23 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         .read(chatControllerProvider.notifier)
         .cycleAlternateGreeting();
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('当前没有更多开场白（仅首条角色消息可切换）'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: AppText('当前没有更多开场白（仅首条角色消息可切换）')));
     }
   }
 
   /// 选择/清除本会话背景板（v8）：选图 → 裁剪 → 落盘 → 写列。
   Future<void> _pickBackground(WidgetRef ref, String conversationId) async {
-    // 裁剪框按当前屏幕宽高比（v8.1）：crop_your_image 的 aspectRatio 为
-    // null 时初始框是正方形，用户很容易只裁出 1:1 的图——铺到整屏上只能
-    // 看到中间一条。按屏幕比例裁剪，结果正好铺满整屏（BoxFit.cover 不裁）。
-    final screen = MediaQuery.sizeOf(context);
-    final screenRatio = screen.width / screen.height;
+    // 裁剪框与背景板实际显示区域同比例（顶栏之下、输入栏之上）：
+    // crop_your_image 的 aspectRatio 为 null 时初始框是正方形，用户很容易
+    // 只裁出 1:1；与显示区域同比例后，BoxFit.cover 不会二次裁切刚裁好的图。
+    final media = MediaQuery.of(context);
+    final screenRatio = chatBackgroundAspectRatio(
+      screen: media.size,
+      padding: media.padding,
+      inputBarHeight: _inputBarHeight,
+    );
     final action = await showModalBottomSheet<String>(
       context: context,
       builder: (context) => SafeArea(
@@ -277,12 +311,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           children: [
             ListTile(
               leading: const Icon(Icons.image_outlined),
-              title: const Text('选择背景图片'),
+              title: const AppText('选择背景图片'),
               onTap: () => Navigator.pop(context, 'pick'),
             ),
             ListTile(
               leading: const Icon(Icons.hide_image_outlined),
-              title: const Text('恢复默认背景'),
+              title: const AppText('恢复默认背景'),
               onTap: () => Navigator.pop(context, 'clear'),
             ),
           ],
@@ -319,7 +353,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       MaterialPageRoute(
         builder: (_) => ImageCropPage(
           imageBytes: bytes,
-          title: '裁剪背景',
+          title: tr('裁剪背景'),
           aspectRatio: screenRatio,
         ),
       ),
@@ -355,7 +389,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           children: [
             ListTile(
               leading: const Icon(Icons.pets_outlined),
-              title: const Text('不使用桌宠'),
+              title: const AppText('不使用桌宠'),
               onTap: () => Navigator.pop(context),
             ),
             for (final m in models)
@@ -381,7 +415,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   }
 }
 
-/// 会话背景板层（v8）：设置背景时铺满底层 + 半透明压暗保证文字可读。
+/// 会话背景板层（v8）：铺满显示区域 + 半透明压暗保证文字可读。
+///
+/// 旧版按整屏比例裁的图比新显示区域更高，`cover` 会裁掉一部分；
+/// 顶部对齐可保证用户最在意的上沿不会被裁掉（新图按区域比例裁剪时不裁）。
 class _BackgroundLayer extends ConsumerWidget {
   final String conversationId;
 
@@ -404,6 +441,7 @@ class _BackgroundLayer extends ConsumerWidget {
             Image.file(
               File(path),
               fit: BoxFit.cover,
+              alignment: Alignment.topCenter,
               errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
             // 压暗层：保证气泡与输入文字在亮背景下可读。
@@ -468,7 +506,7 @@ class _VoiceToggleState extends ConsumerState<_VoiceToggle> {
     if (conversationId == null) {
       // 新会话尚未落库，等首条消息创建后再可操作（同桌宠按钮先例）。
       return IconButton(
-        tooltip: '本会话语音',
+        tooltip: tr('本会话语音'),
         icon: const Icon(Icons.volume_up_outlined),
         onPressed: null,
       );
@@ -484,7 +522,7 @@ class _VoiceToggleState extends ConsumerState<_VoiceToggle> {
       builder: (context, snapshot) {
         final enabled = snapshot.data?.voiceEnabled ?? true;
         return IconButton(
-          tooltip: enabled ? '本会话语音：开（点击关闭）' : '本会话语音：关（点击开启）',
+          tooltip: enabled ? tr('本会话语音：开（点击关闭）') : tr('本会话语音：关（点击开启）'),
           icon: Icon(
             enabled ? Icons.volume_up_outlined : Icons.volume_off_outlined,
           ),
@@ -514,11 +552,7 @@ class _ChatTitle extends ConsumerStatefulWidget {
   final String? conversationId;
   final VoidCallback? onOpenRoster;
 
-  const _ChatTitle({
-    super.key,
-    this.conversationId,
-    this.onOpenRoster,
-  });
+  const _ChatTitle({super.key, this.conversationId, this.onOpenRoster});
 
   @override
   ConsumerState<_ChatTitle> createState() => _ChatTitleState();
@@ -542,7 +576,7 @@ class _ChatTitleState extends ConsumerState<_ChatTitle> {
   @override
   Widget build(BuildContext context) {
     final id = widget.conversationId;
-    if (id == null) return const Text('聊天');
+    if (id == null) return const AppText('聊天');
     if (_boundConvId != id) {
       _boundConvId = id;
       _convStream = ref.read(chatRepositoryProvider).watchConversation(id);
@@ -558,7 +592,7 @@ class _ChatTitleState extends ConsumerState<_ChatTitle> {
       stream: _convStream,
       builder: (context, snapshot) {
         final characterId = snapshot.data?.characterId;
-        if (characterId == null) return const Text('聊天');
+        if (characterId == null) return const AppText('聊天');
         if (_participants.length > 1) {
           final members = [
             for (final p in _participants) charactersById[p.characterId],
@@ -566,7 +600,7 @@ class _ChatTitleState extends ConsumerState<_ChatTitle> {
           final avatars = members.take(3).toList();
           // 360dp 顶栏还要放上下文/语音/菜单；群名用固定「群聊」，
           // 成员姓名从头像与点击后的成员面板查看。
-          const label = '群聊';
+          final label = tr('群聊');
           return GestureDetector(
             onTap: widget.onOpenRoster,
             behavior: HitTestBehavior.opaque,
@@ -615,7 +649,7 @@ class _ChatTitleState extends ConsumerState<_ChatTitle> {
         final character = _character;
         if (character == null) {
           // 首次加载中：先显示角色占位（id 已知但资料未到）。
-          return const Text('聊天');
+          return const AppText('聊天');
         }
         final path = character.avatarPath;
         final hasAvatar =
@@ -639,8 +673,9 @@ class _ChatTitleState extends ConsumerState<_ChatTitle> {
               if (showAvatar) ...[
                 CircleAvatar(
                   radius: 14,
-                  backgroundColor:
-                      Theme.of(context).colorScheme.primaryContainer,
+                  backgroundColor: Theme.of(context)
+                      .colorScheme
+                      .primaryContainer,
                   backgroundImage: hasAvatar ? FileImage(File(path)) : null,
                   child: hasAvatar
                       ? null

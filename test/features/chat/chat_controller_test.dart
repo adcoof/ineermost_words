@@ -761,6 +761,173 @@ void main() {
       );
     });
 
+    test('群聊用户发言也带说话人说明和【用户】前缀', () async {
+      await seedChar('a', '角色A');
+      await seedChar('b', '角色B');
+      final conv = await chatRepo.createGroupConversation(
+        apiProfileId: 'p1',
+        characterIds: ['a', 'b'],
+      );
+      controller.bindConversation(conv.id);
+      api.responses = [text('from A'), text('from B')];
+
+      await controller.send('hi');
+      await controller.send('again');
+
+      // 第一条（用户刚发言）就带群聊说明，而不是只有角色互聊时才带。
+      final first = api.sentMessages[0];
+      expect(
+        first.any((m) => m.role == 'system' && m.content.contains('群聊说明')),
+        isTrue,
+      );
+      expect(
+        first.any(
+          (m) => m.role == 'system' && m.content.contains('【用户】开头的是真实用户'),
+        ),
+        isTrue,
+      );
+      expect(first.last.role, 'user');
+      expect(first.last.content, '【用户】hi');
+
+      // 第二轮：用户历史带【用户】，其他角色发言带角色名。
+      final second = api.sentMessages[1];
+      final userTurns = second.where((m) => m.role == 'user').toList();
+      expect(userTurns.any((m) => m.content == '【用户】hi'), isTrue);
+      expect(userTurns.any((m) => m.content.startsWith('【角色A】from A')), isTrue);
+      expect(second.last.content, '【用户】again');
+    });
+
+    test('群聊使用用户昵称标注真人发言', () async {
+      await seedChar('a', '角色A');
+      await seedChar('b', '角色B');
+      await AppSettingsRepository(db).setUserNickname('小明');
+      final conv = await chatRepo.createGroupConversation(
+        apiProfileId: 'p1',
+        characterIds: ['a', 'b'],
+      );
+      controller.bindConversation(conv.id);
+      api.responses = [text('from A'), text('from B')];
+
+      await controller.send('hi');
+      await controller.send('again');
+
+      final first = api.sentMessages[0];
+      expect(
+        first.any(
+          (m) => m.role == 'system' && m.content.contains('群成员：小明、角色B'),
+        ),
+        isTrue,
+      );
+      expect(
+        first.any(
+          (m) => m.role == 'system' && m.content.contains('以【小明】开头的是真实用户'),
+        ),
+        isTrue,
+      );
+      expect(first.last.content, '【小明】hi');
+
+      // 历史里的用户消息同样使用昵称，而不是固定「用户」。
+      final second = api.sentMessages[1];
+      expect(
+        second.any((m) => m.role == 'user' && m.content == '【小明】hi'),
+        isTrue,
+      );
+      expect(second.last.content, '【小明】again');
+    });
+
+    test('昵称与角色重名时追加（用户）避免归属混淆', () async {
+      await seedChar('a', '角色A');
+      await seedChar('b', '角色B');
+      await AppSettingsRepository(db).setUserNickname('角色A');
+      final conv = await chatRepo.createGroupConversation(
+        apiProfileId: 'p1',
+        characterIds: ['a', 'b'],
+      );
+      controller.bindConversation(conv.id);
+      api.responses = [text('from A')];
+
+      await controller.send('hi'); // 轮转从 A 开始。
+
+      final sent = api.sentMessages[0];
+      expect(
+        sent.any(
+          (m) => m.role == 'system' && m.content.contains('以【角色A（用户）】开头的是真实用户'),
+        ),
+        isTrue,
+      );
+      expect(sent.last.content, '【角色A（用户）】hi');
+    });
+
+    test('群聊历史里自己的发言保持 assistant，不被转成用户', () async {
+      await seedChar('a', '角色A');
+      await seedChar('b', '角色B');
+      final conv = await chatRepo.createGroupConversation(
+        apiProfileId: 'p1',
+        characterIds: ['a', 'b'],
+      );
+      controller.bindConversation(conv.id);
+      api.responses = [text('from A'), text('from B'), text('from A again')];
+
+      await controller.send('hi');
+      await controller.send('again');
+      await controller.send('third');
+
+      // 第三轮回到 A：A 自己的旧发言是 assistant，B 与用户都带前缀。
+      final third = api.sentMessages[2];
+      expect(
+        third.any((m) => m.role == 'assistant' && m.content == 'from A'),
+        isTrue,
+      );
+      expect(
+        third.any((m) => m.role == 'user' && m.content.startsWith('【角色B】')),
+        isTrue,
+      );
+      expect(
+        third.any((m) => m.role == 'user' && m.content == '【用户】again'),
+        isTrue,
+      );
+      expect(third.every((m) => !m.content.startsWith('【角色A】')), isTrue);
+    });
+
+    test('单聊不带群聊说明和【用户】前缀', () async {
+      await seedChar('a', '角色A');
+      final conv = await chatRepo.createConversation(
+        apiProfileId: 'p1',
+        characterId: 'a',
+      );
+      controller.bindConversation(conv.id);
+      api.responses = [text('ok')];
+
+      await controller.send('hi');
+
+      final sent = api.sentMessages.single;
+      expect(sent.any((m) => m.content.contains('群聊说明')), isFalse);
+      expect(sent.last.role, 'user');
+      expect(sent.last.content, 'hi');
+    });
+
+    test('continueGroup 上一条是自己时不声称消息来自自己', () async {
+      await seedChar('a', '角色A');
+      await seedChar('b', '角色B');
+      final conv = await chatRepo.createGroupConversation(
+        apiProfileId: 'p1',
+        characterIds: ['a', 'b'],
+      );
+      controller.bindConversation(conv.id);
+      api.responses = [text('A 的第一句'), text('A 的第二句')];
+
+      await controller.send('hi'); // 轮转从 A 开始。
+      controller.forceSpeaker('a');
+      await controller.continueGroup(rounds: 1);
+
+      final prompt = api.sentMessages[1];
+      expect(
+        prompt.any((m) => m.role == 'system' && m.content.contains('你刚说过话')),
+        isTrue,
+      );
+      expect(prompt.any((m) => m.content.contains('最近一条消息来自【角色A】')), isFalse);
+    });
+
     test('branchFromMessage 返回新会话并复制前缀', () async {
       final conv = await chatRepo.createConversation(
         apiProfileId: 'p1',

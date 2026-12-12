@@ -85,14 +85,15 @@ void main() {
 
   group('decodeSseStream', () {
     test('OpenAI 风格：data: {json} 多帧 + [DONE]', () async {
-      const raw = 'data: {"choices":[{"delta":{"content":"你"}}]}\n'
+      const raw =
+          'data: {"choices":[{"delta":{"content":"你"}}]}\n'
           '\n'
           'data: {"choices":[{"delta":{"content":"好"}}]}\n'
           '\n'
           'data: [DONE]\n'
           '\n';
-      final events =
-          await decodeSseStream(Stream.value(utf8.encode(raw))).toList();
+      final events = await decodeSseStream(Stream.value(utf8.encode(raw)))
+          .toList();
       expect(events, hasLength(3));
       expect(events[0].data, contains('你'));
       expect(events[1].data, contains('好'));
@@ -103,7 +104,7 @@ void main() {
       final full = utf8.encode('data: 你好\n\n');
       // 把字节流切成 1 字节一块，模拟任意网络切块。
       final chunks = Stream.fromIterable([
-        for (var i = 0; i < full.length; i++) [full[i]]
+        for (var i = 0; i < full.length; i++) [full[i]],
       ]);
       final events = await decodeSseStream(chunks).toList();
       expect(events.single.data, '你好');
@@ -111,25 +112,24 @@ void main() {
 
     test('CRLF 行终止符', () async {
       const raw = 'data: a\r\n\r\ndata: b\r\n\r\n';
-      final events =
-          await decodeSseStream(Stream.value(utf8.encode(raw))).toList();
+      final events = await decodeSseStream(Stream.value(utf8.encode(raw)))
+          .toList();
       expect(events.map((e) => e.data), ['a', 'b']);
     });
 
     test('事件被网络 chunk 从中间切断仍能正确拼回', () async {
       const raw = 'data: {"par';
       const raw2 = 'tial": true}\n\n';
-      final events = await decodeSseStream(Stream.fromIterable([
-        utf8.encode(raw),
-        utf8.encode(raw2),
-      ])).toList();
+      final events = await decodeSseStream(
+        Stream.fromIterable([utf8.encode(raw), utf8.encode(raw2)]),
+      ).toList();
       expect(events.single.data, '{"partial": true}');
     });
 
     test('流末尾无空行时补发', () async {
       const raw = 'data: last';
-      final events =
-          await decodeSseStream(Stream.value(utf8.encode(raw))).toList();
+      final events = await decodeSseStream(Stream.value(utf8.encode(raw)))
+          .toList();
       expect(events.single.data, 'last');
     });
   });

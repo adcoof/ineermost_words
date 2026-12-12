@@ -8,7 +8,9 @@
 /// 因为音色描述只有 mimo-v2.5-tts-voicedesign 认识。
 library;
 
+import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../../core/errors/app_exception.dart';
 import '../../settings/data/api_profile_repository.dart';
@@ -62,19 +64,73 @@ class ResolvingTtsProvider implements TtsProvider {
         apiKey: voice?.apiKey ?? '',
         model: profile.model,
       ),
-      'openai' => OpenAiTtsProvider(
-        baseUrl: profile.baseUrl,
-        apiKey: profile.apiKey,
-        model: profile.model,
-        chatProfilesRepo: chatProfiles,
-      ),
+      'openai' => _openAiCompatible(profile, voice),
       'system' => SystemTtsProvider(),
       _ => EdgeTtsProvider(),
     };
     return (primary: primary, voice: voice);
   }
 
+  /// OpenAI 兼容档：显式 URL/Key 优先，留空时使用已选语音供应商（而不是
+  /// 默认聊天供应商）。地址或模型明显是 MiMo 时自动改走 MiMo 的
+  /// chat/completions + audio 协议——MiMo 不支持 /audio/speech。
+  TtsProvider _openAiCompatible(TtsProfile profile, ApiProfile? voice) {
+    final configuredBase = profile.baseUrl.trim();
+    final configuredKey = profile.apiKey.trim();
+    final baseUrl = configuredBase.isNotEmpty
+        ? configuredBase
+        : (voice?.baseUrl.trim() ?? '');
+    final apiKey = configuredKey.isNotEmpty
+        ? configuredKey
+        : (voice?.apiKey.trim() ?? '');
+    final model = profile.model.trim();
+    final looksMimo =
+        baseUrl.toLowerCase().contains('mimo') ||
+        model.toLowerCase().contains('mimo');
+    if (looksMimo) {
+      return MimoTtsProvider(
+        baseUrl: baseUrl,
+        apiKey: apiKey,
+        model: model.isEmpty || model == 'tts-1'
+            ? MimoTtsProvider.defaultModel
+            : model,
+      );
+    }
+    return OpenAiTtsProvider(
+      baseUrl: configuredBase,
+      apiKey: configuredKey,
+      model: model,
+      chatProfilesRepo: chatProfiles,
+    );
+  }
+
   Future<TtsProvider> _primary() async => (await _primaryWithVoice()).primary;
+
+  /// 测试用：直接拿到解析后的首选引擎。
+  @visibleForTesting
+  Future<TtsProvider> primaryProviderForTest() => _primary();
+
+  /// 测试用：MiMo 兜底供应商顺序（显式选择优先，其余按名称序）。
+  @visibleForTesting
+  Future<List<ApiProfile>> voiceCandidatesForTest() async =>
+      _voiceCandidates((await _primaryWithVoice()).voice);
+
+  /// 可用的 MiMo 语音供应商：显式/自动解析出的首选在前，其余 MiMo 在后。
+  /// 某个供应商 Key 失效时，后续候选仍可兜底，不会整条 TTS 直接失败。
+  Future<List<ApiProfile>> _voiceCandidates(ApiProfile? preferred) async {
+    final result = <ApiProfile>[];
+    final seen = <String>{};
+    void add(ApiProfile? p) {
+      if (p == null || p.apiKey.trim().isEmpty || !isMiMoProfile(p)) return;
+      if (seen.add('${p.baseUrl}|${p.apiKey}')) result.add(p);
+    }
+
+    add(preferred);
+    for (final p in await chatProfiles.getAll()) {
+      add(p);
+    }
+    return result;
+  }
 
   @override
   String get providerId => 'resolving';
@@ -90,13 +146,15 @@ class ResolvingTtsProvider implements TtsProvider {
     final resolved = await _primaryWithVoice();
     final primary = resolved.primary;
     final voice = resolved.voice;
+    final ttsModel =
+        (await profiles.getDefault())?.model ?? MimoTtsProvider.defaultModel;
+    // 同一族的其他 MiMo 供应商也作为云端兜底：显式选中的 Key 失效时，
+    // 仍可用另一个有效 MiMo 供应商，而不是直接掉到 Edge/系统。
+    final miMoCandidates = await _voiceCandidates(voice);
     final legs = <TtsProvider>[
       primary,
-      MimoTtsProvider(
-        baseUrl: voice?.baseUrl ?? '',
-        apiKey: voice?.apiKey ?? '',
-        model: '',
-      ),
+      for (final p in miMoCandidates)
+        MimoTtsProvider(baseUrl: p.baseUrl, apiKey: p.apiKey, model: ttsModel),
       EdgeTtsProvider(),
       SystemTtsProvider(),
     ];
@@ -108,12 +166,13 @@ class ResolvingTtsProvider implements TtsProvider {
             ...legs.where((p) => p.providerId != 'mimo'),
           ]
         : legs;
-    // 按 providerId 去重保持顺序。
+    // MiMo 可能有多条腿（不同供应商），按地址+Key 去重；其他引擎按 id。
     final seen = <String>{};
     final unique = ordered
-        .where((p) => seen.add(p.providerId))
+        .where((p) => seen.add(_legKey(p)))
         .toList(growable: false);
     Object? lastError;
+    final failures = <String>[];
     for (final p in unique) {
       try {
         // 各引擎音色互不通用：逐引擎归一化 voiceId，不属于该引擎清单的
@@ -121,15 +180,25 @@ class ResolvingTtsProvider implements TtsProvider {
         return await p.synthesize(_requestFor(p, request), cancel: cancel);
       } catch (e) {
         lastError = e;
+        failures.add(
+          '${p.providerId}：${e is AppException ? e.message : tr('未知错误')}',
+        );
       }
     }
     // 只拼面向用户的 message；原始异常留在 cause，不进 UI。
-    final detail = lastError is AppException ? lastError.message : '未知错误';
+    // 展示第一条（首选引擎）的错误，避免兜底引擎的错误掩盖真正原因。
+    final detail = failures.isEmpty ? tr('未知错误') : failures.first;
     throw UnknownException(
-      '语音合成失败（已尝试 ${unique.length} 个引擎）：$detail',
+      trArgs('语音合成失败（已尝试 {n} 个引擎）：{detail}', {
+        'n': '${unique.length}',
+        'detail': detail,
+      }),
       lastError,
     );
   }
+
+  static String _legKey(TtsProvider p) =>
+      p is MimoTtsProvider ? 'mimo|${p.baseUrl}|${p.apiKey}' : p.providerId;
 
   static const customVoicePrefix = 'custom:';
 
