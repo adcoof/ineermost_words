@@ -7,7 +7,7 @@
 <p align="center">Make every conversation a flutter of the heart.</p>
 
 <p align="center">
-  An Android AI roleplay chat app with an experimental iOS build: bring your own API, build full character profiles, import/export V1/V2/V3 character cards, interact with a Live2D desktop pet, and talk both ways with voice.<br>
+  An Android AI roleplay chat app with an experimental iOS build: bring your own API, build full character profiles, import/export V1/V2/V3 character cards, interact with a Live2D desktop pet, talk both ways with voice, and switch between Chinese and English UI.<br>
   By Sigborn Studio · <a href="https://www.sigborn.xyz">www.sigborn.xyz</a><br>
   中文文档：<a href="README.md">README.md</a>
 </p>
@@ -24,7 +24,7 @@
 ## Features
 
 ### 💬 Conversations
-- **Message avatars**: private and group chats show character/user avatars beside each bubble; group replies use the speaking character's avatar (the user avatar is currently a generic placeholder)
+- **Message avatars**: private and group chats show character/user avatars beside each bubble; group replies use the speaking character's avatar, and your own messages use your custom nickname and avatar
 - Streaming typewriter replies (SSE) with instant stop/interrupt
 - Full chat history stored locally in SQLite — nothing lost on restart
 - **Multi-bubble replies**: one turn is split into up to 4 short messages that appear one after another, so it reads like a real person typing; if the model still writes one big block, the client falls back to splitting it automatically
@@ -32,7 +32,7 @@
 - **Character grouping**: a horizontal avatar bar atop the chat list filters conversations per character (newest first)
 - **WeChat-style timestamps**: a centered time separator appears automatically between messages more than 5 minutes apart
 - **Per-chat voice mute**: a toggle in the chat bar silences read-aloud for that conversation only (independent of the global switch)
-- **Per-chat background**: set a wallpaper for each conversation (pick → crop → fills the screen), stays put when the keyboard appears, and can be reset anytime
+- **Per-chat background**: set a wallpaper for each conversation (pick → crop to the display area), fixed between the top bar and input bar, stays put when the keyboard appears, and can be reset anytime
 - Character-bound sessions assemble prompts in a fixed order: persona → scenario → **cross-chat memory** → **what the character knows about you** → tag spec → few-shot examples → sliding window of the last 40 messages
 
 ### 👤 Characters
@@ -71,6 +71,7 @@
 
 ### ⚙️ Settings
 - **API providers**: any OpenAI-compatible endpoint (DeepSeek / Kimi / Qwen / Ollama / proxies / Xiaomi MiMo), with connection test
+- **Interface language**: Follow System / 简体中文 / English, applied instantly and persisted
 - **Voice**: TTS/ASR engine, voices, recognition language, optional dedicated cloud API endpoints
 - **Cross-chat memory**: global toggle (on by default)
 - **Appearance**: five complete themes — Deep Space (violet), Sakura Night, Glacier Blue, Mint, and Daylight (light) — each with a full palette and brightness, shown as preview cards and applied instantly
@@ -86,7 +87,7 @@
 
 ## Recent Updates
 
-- **v2.2 (in development)**: group member panel (mute / reorder / add / remove), Force Talk, all enabled members replying to one user message with configurable 0–3 auto-banter turns, a per-member API provider/model picker (multiple models in one group), group header avatars, and speaker attribution for split replies; schema v20; 486 tests
+- **v2.2**: group member panel (mute / reorder / add / remove), Force Talk, all enabled members replying with 0–3 auto-banter turns, per-member API providers/models, group header avatars, and fixed speaker attribution; custom user nickname/avatar; built-in character Yui; Chinese/English UI with a language switch; launch announcement (GitHub/Gitee Star, QQ group, 7-day snooze); illustrated navigation icons; full memory storage, background layout, workshop content display and voice fallback fixes; schema v20; 515 tests
 - **v2.1**: full character profiles, SillyTavern V1/V2/V3 import and V2/V3/PNG export with unknown-field preservation, automatic version snapshots, three-tab editor, alternate greetings, tags, profile token estimate, four-tab navigation and asset hub, 360dp narrow-screen layout, instant context usage on open, independent TTS/ASR API providers, and message avatars; schema v17; 471 tests
 - **v2.0**: multi-character group chats (one speaker per turn, speaker names in bubbles) and chat branching (copy a message prefix into a new conversation, keeping participants and parent pointers); schema v16; 416 tests
 - **v1.9**: keyword-triggered lorebook injection and on-demand long-term memory recall; lorebook import from SillyTavern `character_book`
@@ -161,7 +162,7 @@ assets/
 
 ```bash
 flutter analyze   # static checks
-flutter test      # 486 cases: SSE/tag parsing, splitting and fallback, prompt budgets, sticker mapping, voice queue, auto-scroll, migrations, memory summarizer, lorebook recall, character profiles and versions, card import/export, PNG tEXt, voice providers, message avatars, group roster, auto-banter, per-member providers, …
+flutter test      # 515 cases: SSE/tag parsing, splitting and fallback, prompt budgets, sticker mapping, voice queue, auto-scroll, migrations, memory summarizer, lorebook recall, character profiles and versions, card import/export, PNG tEXt, voice providers, message avatars, group roster, auto-banter, per-member providers, bilingual UI, launch announcement, default character, background layout, …
 ```
 
 ## Acknowledgments & Copyright
