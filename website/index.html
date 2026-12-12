@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>心语 · ineermost_words — 让每一次对话，都怦然心动</title>
-<meta name="description" content="心语（ineermost_words）是一款开源的安卓 AI 角色扮演聊天应用：完整角色档案与 SillyTavern V1/V2/V3 角色卡导入导出，跨会话记忆、Live2D 桌宠、双向语音，以及 AI 角色工坊。自备 API，数据留在本地。">
+<meta name="description" content="心语（ineermost_words）是一款开源的安卓 AI 角色扮演聊天应用：2–3 人多角色群聊、中英双语界面、完整角色档案与 SillyTavern V1/V2/V3 角色卡导入导出，跨会话记忆、Live2D 桌宠、双向语音，以及 AI 角色工坊。自备 API，数据留在本地。">
 <meta name="theme-color" content="#07060F">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="心语 · ineermost_words">
 <meta property="og:title" content="心语 · ineermost_words — 让每一次对话，都怦然心动">
-<meta property="og:description" content="开源安卓 AI 角色扮演聊天应用：完整角色档案、SillyTavern 角色卡导入导出、跨会话记忆、Live2D 桌宠、双向语音与 AI 角色工坊。自备 API，数据全在本地。">
+<meta property="og:description" content="开源安卓 AI 角色扮演聊天应用：多角色群聊、中英双语、完整角色档案、SillyTavern 角色卡导入导出、跨会话记忆、Live2D 桌宠、双向语音与 AI 角色工坊。自备 API，数据全在本地。">
 <meta property="og:image" content="https://ineermostwords.sigborn.xyz/assets/img/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -80,12 +80,12 @@
         <p class="hero__en">ineermost_words</p>
         <p class="hero__tagline">让每一次对话，都怦然心动。</p>
         <p class="hero__lead">
-          自带 API 的 AI 角色扮演应用：导入或创作你的角色卡，让 TA 记住你们聊过的每一次心跳。桌宠会随情绪动起来，也会开口说话。<br>现在还能编辑完整角色档案，并在 V1/V2/V3 角色卡之间自由导入导出。
+          自带 API 的 AI 角色扮演应用：导入或创作你的角色卡，让 TA 记住你们聊过的每一次心跳。2–3 人同群聊天，桌宠会随情绪动起来，也会开口说话。<br>现在支持中文 / English 界面，并内置角色「羽伊」，开箱就能开始第一句对话。
         </p>
         <div class="hero__cta">
           <a class="btn btn--primary btn--lg" href="/dl/gitee" rel="noopener">
             <svg class="ico" aria-hidden="true"><use href="#i-android"/></svg>
-            <span>下载 APK · v2.1.0</span>
+            <span>下载 APK · v2.2.0</span>
             <small>Gitee 国内</small>
           </a>
           <a class="btn btn--ghost btn--lg" href="/dl/github" rel="noopener">
@@ -96,7 +96,7 @@
         </div>
         <p class="hero__hint">国内网络建议走 Gitee，速度更快、更稳定。</p>
         <ul class="hero__meta">
-          <li>约 79 MB</li>
+          <li>约 83 MB</li>
           <li>Android 7.0+</li>
           <li>木兰宽松许可证 v2</li>
           <li>数据只在本机</li>
@@ -111,9 +111,9 @@
           <img src="assets/img/icon-512.png" alt="" width="512" height="512">
           <span class="badge__gloss"></span>
         </div>
-        <span class="chip chip--a"><svg class="ico" aria-hidden="true"><use href="#i-brain"/></svg>跨会话记忆</span>
+        <span class="chip chip--a"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg>多人群聊</span>
         <span class="chip chip--b"><svg class="ico" aria-hidden="true"><use href="#i-paw"/></svg>Live2D 桌宠</span>
-        <span class="chip chip--c"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg>双向语音</span>
+        <span class="chip chip--c"><svg class="ico" aria-hidden="true"><use href="#i-code"/></svg>中英双语</span>
         <div class="bubble bubble--ai">
           <span class="bubble__name">星野雀</span>
           你回来啦。……才、才不是特意等你，只是刚好在窗边站了一会儿。
@@ -144,11 +144,29 @@
           </ul>
         </article>
 
+        <article class="card card--wide reveal">
+          <span class="card__ico"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg></span>
+          <h3>多角色群聊</h3>
+          <p>2–3 个角色同群：用户一句话后全员依次回复，还可自动拌嘴 0–3 轮。点成员就能让 TA 回复下一条，也可以静音、排序或调整成员。</p>
+          <ul class="ticks">
+            <li>每位成员独立 API 供应商/模型</li>
+            <li>发言人名字与头像明确归属，不再把用户的话当成其他角色</li>
+            <li>支持你的自定义昵称与头像</li>
+          </ul>
+        </article>
+
         <article class="card reveal">
           <span class="card__ico"><svg class="ico" aria-hidden="true"><use href="#i-spark"/></svg></span>
           <h3>AI 角色工坊</h3>
           <p>一句话描述就能生成名字、描述、性格、场景、开场白与对话示例；也可以逐字段改写、多字段提案、diff 对比与撤销。</p>
           <p class="card__note">所有 AI 写入都要你确认，提案不会自动保存。</p>
+        </article>
+
+        <article class="card reveal">
+          <span class="card__ico"><svg class="ico" aria-hidden="true"><use href="#i-code"/></svg></span>
+          <h3>中英双语</h3>
+          <p>设置里一键切换「跟随系统 / 简体中文 / English」。导航、聊天、角色编辑、语音设置、弹窗与主要错误提示都同步翻译。</p>
+          <p class="card__note">语言只改变界面；AI 回复语言仍由角色卡与模型决定。</p>
         </article>
 
         <article class="card reveal">
@@ -162,7 +180,7 @@
           <span class="card__ico"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg></span>
           <h3>双向语音</h3>
           <p>按住说话直接发送，回复逐句朗读，播报中按麦克风即刻打断。引擎四级降级：MiMo 云端 → Edge → OpenAI 兼容 → 系统。</p>
-          <p class="card__note">9 位发音人，语速 0.5–2.0x；一句话描述就能定制专属音色。</p>
+          <p class="card__note">9 位发音人，语速 0.5–2.0x；MiMo Key 失效会自动换备用供应商，OpenAI 兼容档填 MiMo 地址会自动走 MiMo 协议。</p>
         </article>
 
         <article class="card reveal">
@@ -184,6 +202,7 @@
           <h3>完整角色档案与角色卡</h3>
           <p>导入 SillyTavern V1/V2/V3（PNG / JSON），或手动维护基础身份、外貌、背景、关系、语言风格、互动方式与卡内提示。未识别字段与第三方 extensions 原样保留，导出 V2/V3 JSON 或 PNG 角色卡。</p>
           <ul class="ticks">
+            <li>内置默认角色「羽伊」，首次启动即可对话</li>
             <li>编辑页「基础 / 档案 / 高级」三页签</li>
             <li>保存自动版本快照，可查看差异与恢复</li>
             <li>世界书、多开场白、标签与档案 token 用量</li>
@@ -289,7 +308,7 @@
       <header class="sec-head reveal">
         <p class="eyebrow"><span class="dot"></span>下载</p>
         <h2>选一个离你更近的源</h2>
-        <p class="sec-head__sub">同一份 v2.1.0 安装包，两个仓库同步发布。</p>
+        <p class="sec-head__sub">同一份 v2.2.0 安装包，两个仓库同步发布。</p>
       </header>
 
       <div class="dl">
@@ -300,11 +319,11 @@
               <h3>Gitee <span class="tag-pick">国内推荐</span></h3>
               <p>国内源 · 下载更快</p>
             </div>
-            <span class="dl__badge">v2.1.0</span>
+            <span class="dl__badge">v2.2.0</span>
           </div>
           <dl class="dl__spec">
             <div><dt>安装包</dt><dd>app-release.apk</dd></div>
-            <div><dt>大小</dt><dd>约 79 MB</dd></div>
+            <div><dt>大小</dt><dd>约 83 MB</dd></div>
             <div><dt>要求</dt><dd>Android 7.0+</dd></div>
           </dl>
           <div class="dl__actions">
@@ -325,11 +344,11 @@
               <h3>GitHub</h3>
               <p>主仓库 · 完整更新日志</p>
             </div>
-            <span class="dl__badge">v2.1.0</span>
+            <span class="dl__badge">v2.2.0</span>
           </div>
           <dl class="dl__spec">
             <div><dt>安装包</dt><dd>app-release.apk</dd></div>
-            <div><dt>大小</dt><dd>约 79 MB</dd></div>
+            <div><dt>大小</dt><dd>约 83 MB</dd></div>
             <div><dt>要求</dt><dd>Android 7.0+</dd></div>
           </dl>
           <div class="dl__actions">
@@ -362,28 +381,29 @@
     <div class="wrap">
       <header class="sec-head reveal">
         <p class="eyebrow"><span class="dot"></span>更新日志</p>
-        <h2>v2.1.0 <span class="grad">完整角色档案、角色卡导入导出与版本快照</span></h2>
-        <p class="sec-head__sub">2026-11-27 发布 · 数据库自动升级至 schema 17，旧数据完整保留。</p>
+        <h2>v2.2.0 <span class="grad">群聊、中英双语与内置角色羽伊</span></h2>
+        <p class="sec-head__sub">2026-12-12 发布 · 数据库自动升级至 schema 20，旧数据完整保留。</p>
       </header>
 
       <div class="log">
         <article class="log__card reveal">
           <ul class="log__list">
-            <li><strong>完整角色档案</strong>：基础身份、外貌、背景、关系、语言风格、互动方式、创作者信息与卡内系统提示；编辑页分「基础 / 档案 / 高级」三页签，档案按窗口 12% 注入提示词。</li>
-            <li><strong>角色卡导入导出</strong>：SillyTavern V1/V2/V3 JSON 与 PNG；未知 extensions 与未识别字段原样保留，世界书随卡往返；可导出 V2/V3 JSON 或 PNG 角色卡，并在导出前提示心语专有数据损失。</li>
-            <li><strong>版本快照</strong>：保存已有角色时自动快照旧状态，每角色最多 20 条；可查看变更摘要、恢复、删除。立绘不参与回滚。</li>
-            <li><strong>编辑器</strong>：多开场白可增删改、标签管理、档案 token 与卡内提示字符用量、离开前未保存确认。</li>
-            <li><strong>导航与资产</strong>：底部改为「聊天 / 工坊 / 资产 / 设置」；工坊首页有「AI 创作角色」入口；资产页聚合桌宠、立绘、表情包与音色。</li>
-            <li><strong>窄屏适配</strong>：360dp 顶栏动作收进更多菜单，上下文用量保持可见；标题优先完整显示角色名；桌宠按屏宽缩放，减少对消息区与输入栏的遮挡。</li>
-            <li><strong>打开即算上下文</strong>：打开会话立刻显示用量，不用先发一条消息。</li>
-            <li><strong>语音供应商解耦</strong>：聊天可用 DeepSeek，TTS/ASR 单独指向 MiMo，不再强制共用聊天 Key。</li>
-            <li><strong>消息头像</strong>：私聊/群聊气泡旁显示角色与用户头像，群聊按当前发言者取对应角色。</li>
-            <li class="log__fix"><strong>说明</strong>：v1.8 已移除通用 Agent 与相关权限；现在的 Agent 只剩 AI 角色工坊，不再读写文件、执行命令或控制手机。</li>
+            <li><strong>多角色群聊</strong>：2–3 个角色同群；用户一句话后全员依次回复，并可自动拌嘴 0–3 轮。成员面板支持静音、排序、增删与 Force Talk，每位成员可单独选择 API 供应商/模型。</li>
+            <li><strong>发言人归属修复</strong>：用户消息与其他角色消息都有明确标识，AI 不再把用户的话误当成其他角色的台词；昵称与角色重名时自动追加「（用户）」。</li>
+            <li><strong>用户昵称与头像</strong>：设置 → 个人资料；群聊中你的消息会使用自定义昵称/头像，留空回退「用户」。</li>
+            <li><strong>中英双语</strong>：设置 → 配置 → 界面语言（跟随系统 / 简体中文 / English）；全量界面、弹窗、空状态与主要错误提示同步翻译，日期时间分隔也本地化。</li>
+            <li><strong>内置角色「羽伊」</strong>：完整 V3 角色卡，首次启动自动导入；可编辑或删除，删除后不会再次自动出现。</li>
+            <li><strong>启动公告</strong>：GitHub / Gitee 点 Star 入口、Gitee 国内提示、QQ 交流群 <code>1137573932</code>，勾选后七天内不再提示。</li>
+            <li><strong>立绘导航</strong>：四个页签换成角色立绘图标，选中/未选中使用不同表情。</li>
+            <li><strong>体验修复</strong>：记忆本地完整保存（只在注入提示词时裁剪）；背景板固定在顶栏与输入栏之间、键盘弹出不移动；工坊改写建议不再截断；语音多 MiMo 供应商兜底，OpenAI 兼容档填 MiMo 地址自动改走 MiMo 协议。</li>
           </ul>
           <div class="log__foot">
-            <span>测试用例增至 471 项，<code>flutter analyze</code> 无告警。</span>
+            <span>测试用例增至 515 项，<code>flutter analyze</code> 无告警。</span>
             <a class="link" href="https://github.com/adcoof/ineermost_words/releases" rel="noopener">全部版本<svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           </div>
+          <p class="sec-head__sub" style="margin-top:18px">
+            上一版 v2.1.0：完整角色档案、SillyTavern 角色卡导入导出、版本快照、四栏导航与语音供应商解耦；schema v17；471 项测试。
+          </p>
         </article>
       </div>
     </div>
@@ -403,7 +423,11 @@
         </details>
         <details class="reveal">
           <summary>支持哪些模型？</summary>
-          <p>任何 OpenAI 兼容的 <code>/chat/completions</code> 接口：DeepSeek、Kimi、Qwen、小米 MiMo、Ollama、各类中转站或自建服务。v2.1 起聊天、TTS、ASR 可以分别选择供应商：聊天用 DeepSeek 时，语音仍可单独指向 MiMo；TTS 也可切到 Edge、OpenAI 兼容或系统引擎。</p>
+          <p>任何 OpenAI 兼容的 <code>/chat/completions</code> 接口：DeepSeek、Kimi、Qwen、小米 MiMo、Ollama、各类中转站或自建服务。聊天、TTS、ASR 可以分别选择供应商；v2.2 起群聊中的每位成员还可以各自使用不同的供应商/模型。</p>
+        </details>
+        <details class="reveal">
+          <summary>支持中文和英文界面吗？</summary>
+          <p>支持。设置 → 配置 → 界面语言可在「跟随系统 / 简体中文 / English」之间切换，全量界面文案、弹窗与主要错误提示都会同步切换。语言只影响界面，AI 回复语言仍由角色卡和模型决定。</p>
         </details>
         <details class="reveal">
           <summary>我的聊天数据会被上传吗？</summary>
@@ -415,7 +439,7 @@
         </details>
         <details class="reveal">
           <summary>为什么语音会失败或没声音？</summary>
-          <p>Edge 免费语音在部分网络环境会被拒绝（403），此时会自动降级到下一个引擎；全部失效会弹提示而不是静默失败。若使用云端 TTS，请确认 API Key 在对应的接口地址上有效。</p>
+          <p>Edge 免费语音在部分网络环境会被拒绝（403），此时会自动降级到下一个引擎；v2.2 起选中的 MiMo 供应商 Key 失效时会自动尝试其他 MiMo 供应商，OpenAI 兼容档填 MiMo 地址也会自动改用 MiMo 协议。全部失效会弹提示并显示首选引擎的真实原因，而不是静默失败。</p>
         </details>
         <details class="reveal">
           <summary>桌宠模型的版权怎么算？</summary>
@@ -423,7 +447,7 @@
         </details>
         <details class="reveal">
           <summary>我的手机能用吗？</summary>
-          <p>需要 Android 7.0（API 24）及以上，安装包约 79 MB。iOS 暂无计划。</p>
+          <p>需要 Android 7.0（API 24）及以上，安装包约 83 MB。iOS 提供实验性无签名 IPA，需要自行用 Sideloadly / AltStore / Xcode 重签名后安装。</p>
         </details>
       </div>
     </div>
@@ -434,7 +458,7 @@
       <img class="cta__icon" src="assets/img/icon-192.png" alt="" width="88" height="88" loading="lazy" decoding="async">
       <div class="cta__copy">
         <h2>今晚，就和一个会记得你的人说说话。</h2>
-        <p>v2.1.0 · 约 79 MB · Android 7.0+</p>
+        <p>v2.2.0 · 约 83 MB · Android 7.0+</p>
       </div>
       <div class="cta__actions">
         <a class="btn btn--primary btn--lg" href="/dl/gitee" rel="noopener">
