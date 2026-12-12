@@ -895,8 +895,10 @@ html[data-theme="daylight"] .btn--primary { color: #fff; }
 .preview__avatar {
   width: 28px; height: 28px;
   border-radius: 50%;
+  flex: 0 0 auto;
   display: grid;
   place-items: center;
+  object-fit: cover;
   font-size: 12px;
   font-weight: 700;
   color: #fff;
