@@ -87,7 +87,8 @@
 
 ## Recent Updates
 
-- **v2.2**: group member panel (mute / reorder / add / remove), Force Talk, all enabled members replying with 0–3 auto-banter turns, per-member API providers/models, group header avatars, and fixed speaker attribution; custom user nickname/avatar; built-in character Yui; Chinese/English UI with a language switch; launch announcement (GitHub/Gitee Star, QQ group, 7-day snooze); illustrated navigation icons; full memory storage, background layout, workshop content display and voice fallback fixes; schema v20; 515 tests
+- **v2.2.1**: built-in character Yui now ships with 21 default stickers across 14 moods; new installs import them automatically and existing sticker sets are topped up without duplicates; schema v20; 516 tests
+- **v2.2**: group member panel (mute / reorder / add / remove), Force Talk, all enabled members replying with 0–3 auto-banter turns, per-member API providers/models, group header avatars, and fixed speaker attribution; custom user nickname/avatar; built-in character Yui; Chinese/English UI with a language switch; launch announcement (GitHub/Gitee Star, QQ group, 7-day snooze); illustrated navigation icons; full memory storage, background layout, workshop content display and voice fallback fixes; schema v20; 516 tests
 - **v2.1**: full character profiles, SillyTavern V1/V2/V3 import and V2/V3/PNG export with unknown-field preservation, automatic version snapshots, three-tab editor, alternate greetings, tags, profile token estimate, four-tab navigation and asset hub, 360dp narrow-screen layout, instant context usage on open, independent TTS/ASR API providers, and message avatars; schema v17; 471 tests
 - **v2.0**: multi-character group chats (one speaker per turn, speaker names in bubbles) and chat branching (copy a message prefix into a new conversation, keeping participants and parent pointers); schema v16; 416 tests
 - **v1.9**: keyword-triggered lorebook injection and on-demand long-term memory recall; lorebook import from SillyTavern `character_book`
@@ -162,7 +163,7 @@ assets/
 
 ```bash
 flutter analyze   # static checks
-flutter test      # 515 cases: SSE/tag parsing, splitting and fallback, prompt budgets, sticker mapping, voice queue, auto-scroll, migrations, memory summarizer, lorebook recall, character profiles and versions, card import/export, PNG tEXt, voice providers, message avatars, group roster, auto-banter, per-member providers, bilingual UI, launch announcement, default character, background layout, …
+flutter test      # 516 cases: SSE/tag parsing, splitting and fallback, prompt budgets, sticker mapping, voice queue, auto-scroll, migrations, memory summarizer, lorebook recall, character profiles and versions, card import/export, PNG tEXt, voice providers, message avatars, group roster, auto-banter, per-member providers, bilingual UI, launch announcement, default character and stickers, background layout, …
 ```
 
 ## Acknowledgments & Copyright

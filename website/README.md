@@ -103,11 +103,11 @@ certbot certonly --webroot -w /var/www/ineermostwords -d ineermostwords.sigborn.
 
 ## 版本号与下载链接
 
-当前版本 **v2.2.0**（约 83 MB）。页面里所有下载按钮都指向站内 `/dl/github`、`/dl/gitee`，由服务器 nginx 302 到对应仓库的 release 直链；页面本身不写带版本号的 APK 直链。发新版时改以下位置：
+当前版本 **v2.2.1**（约 84 MB）。页面里所有下载按钮都指向站内 `/dl/github`、`/dl/gitee`，由服务器 nginx 302 到对应仓库的 release 直链；页面本身不写带版本号的 APK 直链。发新版时改以下位置：
 
 - **服务器 nginx**：`/dl/github` 与 `/dl/gitee` 的 302 目标 tag（仓库副本：`tool/deploy/ineermostwords.conf`）。这一步不改，页面显示新版但下载到的还是旧包。
-- `index.html`：全局替换版本号 `v2.2.0` / `2.2.0`，共出现在 hero 主按钮、`#download` 小标题与两张源卡片徽标、`#changelog` 标题、结尾 CTA。
-- `index.html` hero 徽标、两张源卡片、结尾 CTA、FAQ「我的手机能用吗」里的 `约 83 MB`（APK 大小变了记得改）。
+- `index.html`：全局替换版本号 `v2.2.1` / `2.2.1`，共出现在 hero 主按钮、`#download` 小标题与两张源卡片徽标、`#changelog` 标题、结尾 CTA。
+- `index.html` hero 徽标、两张源卡片、结尾 CTA、FAQ「我的手机能用吗」里的 `约 84 MB`（APK 大小变了记得改）。
 - `index.html` `#changelog`：日期、条目、测试数。
 - `<title>`、`description`、`og:*` 只在卖点变化时才需要动，不含版本号。
 
