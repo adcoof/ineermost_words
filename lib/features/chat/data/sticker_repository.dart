@@ -4,13 +4,17 @@ library;
 import 'dart:io';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../core/utils/id.dart';
 import '../../../core/utils/image_utils.dart';
 import '../../../data/local/app_database.dart';
+import '../../characters/data/default_character.dart';
+import '../../characters/data/default_stickers.dart';
 
 /// 系统写死的心情键列表（英文情绪标签值 → 中文标签）。
 /// 与 PromptAssembler 的 emotion 词表保持一致。
@@ -98,6 +102,53 @@ class StickerRepository {
       paths.add(file.path);
     }
     return paths;
+  }
+
+  /// 首次启动为内置角色羽伊导入默认贴纸（幂等）。
+  ///
+  /// 已有任何贴纸则只补标记、不重复导入，保留用户自己添加的贴纸。
+  Future<void> ensureDefaultStickers() async {
+    final seeded = await (db.select(
+      db.settings,
+    )..where((t) => t.key.equals(kDefaultStickersSeededKey))).getSingleOrNull();
+    if (seeded != null) return;
+    final character = await (db.select(
+      db.characters,
+    )..where((t) => t.id.equals(kDefaultCharacterId))).getSingleOrNull();
+    if (character == null) return;
+    final existing = await (db.select(
+      db.stickers,
+    )..where((t) => t.characterId.equals(kDefaultCharacterId))).get();
+    if (existing.isNotEmpty) {
+      await _markDefaultStickersSeeded();
+      return;
+    }
+    try {
+      for (final entry in kDefaultStickerAssets.entries) {
+        final images = <Uint8List>[];
+        for (final asset in entry.value) {
+          final data = await rootBundle.load(asset);
+          images.add(
+            data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+          );
+        }
+        await addStickers(kDefaultCharacterId, entry.key, images);
+      }
+      await _markDefaultStickersSeeded();
+    } catch (e) {
+      debugPrint('sticker seed yui: $e');
+    }
+  }
+
+  Future<void> _markDefaultStickersSeeded() async {
+    await db
+        .into(db.settings)
+        .insertOnConflictUpdate(
+          const SettingsCompanion(
+            key: Value(kDefaultStickersSeededKey),
+            value: Value('1'),
+          ),
+        );
   }
 
   /// 删除单张贴纸（行 + 文件 + 图片缓存）。

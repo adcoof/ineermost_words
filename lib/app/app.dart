@@ -68,7 +68,8 @@ class _MainShellState extends ConsumerState<_MainShell> {
     // 内置默认桌宠种子（v8）：首次启动解压 APK 内 Haru 入库（幂等）。
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       ref.read(petModelRepositoryProvider).ensureDefaultModel();
-      ref.read(characterRepositoryProvider).ensureDefaultCharacter();
+      await ref.read(characterRepositoryProvider).ensureDefaultCharacter();
+      await ref.read(stickerRepositoryProvider).ensureDefaultStickers();
       await _maybeShowStarAnnouncement();
     });
   }
