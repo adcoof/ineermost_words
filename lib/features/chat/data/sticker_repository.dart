@@ -117,6 +117,18 @@ class StickerRepository {
       db.characters,
     )..where((t) => t.id.equals(kDefaultCharacterId))).getSingleOrNull();
     if (character == null) return;
+    // 旧版默认表情包映射错误：检测到旧 seed 标记时先清掉羽伊旧贴纸再按新配置导入
+    final legacy = await (db.select(
+      db.settings,
+    )..where((t) => t.key.equals(kLegacyDefaultStickersSeededKey))).getSingleOrNull();
+    if (legacy != null) {
+      final oldRows = await (db.select(
+        db.stickers,
+      )..where((t) => t.characterId.equals(kDefaultCharacterId))).get();
+      for (final row in oldRows) {
+        await delete(row.id);
+      }
+    }
     final existing = await (db.select(
       db.stickers,
     )..where((t) => t.characterId.equals(kDefaultCharacterId))).get();

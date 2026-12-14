@@ -23,6 +23,7 @@ import '../../characters/presentation/image_crop_page.dart';
 import '../data/app_settings_repository.dart';
 import '../domain/user_profile.dart';
 import 'api_profiles_page.dart';
+import 'server_account_section.dart';
 import '../../voice/presentation/voice_settings_page.dart';
 
 /// 奇点重现官网。
@@ -237,6 +238,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ),
             ),
           ),
+          const Divider(height: 32),
+          const ServerAccountSection(),
           const Divider(height: 32),
           _SectionHeader('配置'),
           Padding(

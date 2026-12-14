@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/server/server_client.dart';
 import '../data/local/app_database.dart';
 import '../features/chat/application/chat_controller.dart';
 import '../features/chat/application/image_caption_service.dart';
@@ -35,6 +36,9 @@ import '../features/voice/data/voice_profile_resolution.dart';
 import '../features/voice/domain/asr_provider.dart';
 import '../l10n/app_language.dart';
 import 'theme.dart' show ThemePalette, themePaletteOf;
+
+/// 官方服务器客户端（账号 / 问卷 / 使用心跳）。
+final serverClientProvider = Provider<ServerClient>((ref) => ServerClient());
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase();

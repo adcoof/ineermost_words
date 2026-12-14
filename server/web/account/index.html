@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="violet">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#07060F">
+  <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
+  <link rel="apple-touch-icon" href="/assets/img/icon-180.png">
+  <title>心语 · 账号中心</title>
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <link rel="stylesheet" href="account.css?v=4">
+</head>
+<body>
+  <!-- 背景层：与主页同一套网格 / 光斑 / 噪点 -->
+  <div class="bg" aria-hidden="true">
+    <div class="bg-grid"></div>
+    <div class="bg-orb bg-orb--1"></div>
+    <div class="bg-orb bg-orb--2"></div>
+    <div class="bg-orb bg-orb--3"></div>
+    <div class="bg-noise"></div>
+  </div>
+
+  <header class="nav is-scrolled" id="nav">
+    <div class="wrap nav__inner">
+      <a class="brand" href="/" aria-label="心语 首页">
+        <img src="/assets/img/icon-192.png" alt="" width="34" height="34">
+        <span class="brand__name">心语</span>
+        <span class="brand__sub">ineermostwords</span>
+      </a>
+      <nav class="nav__links" id="navLinks" aria-label="主导航">
+        <a href="/">首页</a>
+        <a href="/#download">下载</a>
+        <a class="btn btn--sm btn--primary" href="/">返回首页</a>
+      </nav>
+      <button class="nav__toggle" id="navToggle" aria-label="打开菜单" aria-expanded="false" aria-controls="navLinks">
+        <span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <main class="acc-page wrap">
+    <section id="auth-view" class="auth-view">
+      <div class="acc-card auth-card">
+        <div class="auth-head">
+          <p class="eyebrow"><span class="dot"></span>ineermostwords 账号</p>
+          <h1>欢迎来到心语</h1>
+          <p class="acc-muted">注册或登录你的账号</p>
+        </div>
+        <p id="download-hint" class="acc-notice" hidden>登录 / 注册账号后即可下载心语 APK</p>
+        <div class="segmented" role="tablist" aria-label="登录或注册">
+          <button type="button" class="seg is-active" id="tab-login" role="tab" aria-selected="true">登录</button>
+          <button type="button" class="seg" id="tab-register" role="tab" aria-selected="false">注册</button>
+        </div>
+
+        <!-- 登录 -->
+        <form id="login-form" class="form-grid" autocomplete="on">
+          <label class="field">
+            <span>用户名或邮箱</span>
+            <input class="input" name="username" type="text" placeholder="请输入用户名或邮箱" autocomplete="username" required>
+          </label>
+          <label class="field">
+            <span>密码</span>
+            <input class="input" name="password" type="password" placeholder="请输入密码" autocomplete="current-password" required>
+          </label>
+          <p id="login-error" class="form-error" hidden></p>
+          <button type="submit" class="btn btn--primary btn--block" id="login-submit">登录</button>
+          <div class="form-foot">
+            <button type="button" class="link-btn" id="open-reset">忘记密码？</button>
+          </div>
+        </form>
+
+        <!-- 注册 -->
+        <form id="register-form" class="form-grid" autocomplete="on" hidden>
+          <label class="field">
+            <span>用户名</span>
+            <input class="input" name="username" type="text" placeholder="2-24 位字母、数字、下划线或中文" autocomplete="username" required>
+          </label>
+          <label class="field">
+            <span>邮箱</span>
+            <div class="code-row">
+              <input class="input" name="email" type="email" placeholder="用于接收验证码" autocomplete="email" required>
+              <button type="button" class="btn btn--ghost btn--sm code-btn" id="register-send-code">发送验证码</button>
+            </div>
+          </label>
+          <label class="field">
+            <span>邮箱验证码</span>
+            <input class="input" name="code" type="text" inputmode="numeric" maxlength="6" placeholder="6 位验证码" required>
+          </label>
+          <div class="form-row">
+            <label class="field">
+              <span>密码</span>
+              <input class="input" name="password" type="password" placeholder="至少 6 位" autocomplete="new-password" required>
+            </label>
+            <label class="field">
+              <span>确认密码</span>
+              <input class="input" name="confirm" type="password" placeholder="再次输入密码" autocomplete="new-password" required>
+            </label>
+          </div>
+          <p id="register-error" class="form-error" hidden></p>
+          <button type="submit" class="btn btn--primary btn--block" id="register-submit">注册</button>
+          <div class="form-foot">
+            <span class="acc-muted small">已有账号？</span>
+            <button type="button" class="link-btn" id="to-login">立即登录</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 已登录 -->
+    <section id="profile-view" class="profile-view" hidden>
+      <div class="acc-card profile-hero">
+        <div class="avatar" id="profile-avatar" aria-hidden="true"></div>
+        <div class="profile-id">
+          <h1 id="profile-nickname">—</h1>
+          <p class="acc-muted" id="profile-sub">—</p>
+        </div>
+        <button type="button" class="btn btn--ghost btn--sm" id="logout-btn">退出登录</button>
+      </div>
+
+      <div class="profile-grid">
+        <section class="acc-card">
+          <div class="card-head">
+            <div>
+              <h2>个人资料</h2>
+              <p class="card-sub">修改后保存即可生效</p>
+            </div>
+          </div>
+          <form id="profile-form" class="form-grid">
+            <div class="form-row">
+              <label class="field">
+                <span>昵称</span>
+                <input class="input" name="nickname" maxlength="30" placeholder="1-30 个字符">
+              </label>
+              <label class="field">
+                <span>性别</span>
+                <select class="input" name="gender">
+                  <option value="0">保密</option>
+                  <option value="1">男</option>
+                  <option value="2">女</option>
+                </select>
+              </label>
+            </div>
+            <div class="form-row">
+              <label class="field">
+                <span>年龄</span>
+                <input class="input" name="age" type="number" min="0" max="120" placeholder="0 表示保密">
+              </label>
+              <label class="field">
+                <span>头像地址（可选）</span>
+                <input class="input" name="avatar" maxlength="500" placeholder="https://...">
+              </label>
+            </div>
+            <label class="field">
+              <span>个人简介</span>
+              <textarea class="input" name="description" rows="3" maxlength="500" placeholder="介绍一下自己"></textarea>
+            </label>
+            <p id="profile-error" class="form-error" hidden></p>
+            <button type="submit" class="btn btn--primary" id="profile-submit">保存资料</button>
+          </form>
+        </section>
+
+        <div class="side-stack">
+          <section class="acc-card">
+            <div class="card-head">
+              <div>
+                <h2>邮箱</h2>
+                <p class="card-sub" id="email-sub">当前绑定邮箱</p>
+              </div>
+            </div>
+            <form id="email-form" class="form-grid">
+              <label class="field">
+                <span>新邮箱</span>
+                <div class="code-row">
+                  <input class="input" name="email" type="email" placeholder="输入新邮箱地址" required>
+                  <button type="button" class="btn btn--ghost btn--sm code-btn" id="email-send-code">发送验证码</button>
+                </div>
+              </label>
+              <label class="field">
+                <span>验证码</span>
+                <input class="input" name="code" maxlength="6" inputmode="numeric" placeholder="6 位验证码" required>
+              </label>
+              <label class="field">
+                <span>当前密码</span>
+                <input class="input" name="password" type="password" placeholder="验证身份" autocomplete="current-password" required>
+              </label>
+              <p id="email-error" class="form-error" hidden></p>
+              <button type="submit" class="btn btn--primary" id="email-submit">更换邮箱</button>
+            </form>
+          </section>
+
+          <section class="acc-card">
+            <div class="card-head">
+              <div>
+                <h2>修改密码</h2>
+                <p class="card-sub">验证码会发送到当前绑定邮箱</p>
+              </div>
+            </div>
+            <form id="password-form" class="form-grid">
+              <label class="field">
+                <span>原密码</span>
+                <input class="input" name="oldPassword" type="password" autocomplete="current-password" required>
+              </label>
+              <label class="field">
+                <span>邮箱验证码</span>
+                <div class="code-row">
+                  <input class="input" name="emailCode" maxlength="6" inputmode="numeric" placeholder="6 位验证码" required>
+                  <button type="button" class="btn btn--ghost btn--sm code-btn" id="password-send-code">发送验证码</button>
+                </div>
+              </label>
+              <label class="field">
+                <span>新密码</span>
+                <input class="input" name="newPassword" type="password" placeholder="6-32 位" autocomplete="new-password" required>
+              </label>
+              <label class="field">
+                <span>确认新密码</span>
+                <input class="input" name="confirmPassword" type="password" placeholder="再次输入新密码" autocomplete="new-password" required>
+              </label>
+              <p id="password-error" class="form-error" hidden></p>
+              <button type="submit" class="btn btn--primary" id="password-submit">修改密码</button>
+            </form>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot__inner">
+      <div class="foot__brand">
+        <img loading="lazy" decoding="async" src="/assets/img/studio-logo.png" alt="奇点重现工作室" width="52" height="52">
+        <div>
+          <p class="foot__studio">奇点重现工作室</p>
+          <p class="foot__slogan">让每一次对话，都怦然心动。</p>
+        </div>
+      </div>
+      <nav class="foot__links" aria-label="页脚导航">
+        <a href="/">首页</a>
+        <a href="/#download">下载</a>
+        <a href="https://www.sigborn.xyz" rel="noopener">官网</a>
+      </nav>
+      <p class="foot__legal">
+        © <span id="year">2026</span> 奇点重现工作室 · 应用名称「心语」及图标素材版权归工作室所有 ·
+        代码以木兰宽松许可证 v2 开源 · Powered by Live2D
+      </p>
+    </div>
+  </footer>
+
+  <!-- 用户问卷弹窗（已提交后由服务端标记，不再弹出） -->
+  <div id="survey-modal" class="acc-modal" hidden>
+    <div class="acc-modal-card survey-modal-card" role="dialog" aria-modal="true" aria-labelledby="survey-title">
+      <div class="survey-modal-head">
+        <h2 id="survey-title">用户问卷</h2>
+        <button type="button" class="survey-close" id="survey-close" aria-label="关闭">×</button>
+      </div>
+      <p class="card-sub" id="survey-desc"></p>
+      <form id="survey-form" class="form-grid">
+        <div id="survey-questions" class="survey-questions"></div>
+        <p id="survey-error" class="form-error" hidden></p>
+        <div class="acc-modal-actions">
+          <button type="button" class="btn btn--ghost" id="survey-later">稍后再说</button>
+          <button type="submit" class="btn btn--primary" id="survey-submit">提交问卷</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 找回密码弹窗 -->
+  <div id="reset-modal" class="acc-modal" hidden>
+    <div class="acc-modal-card" role="dialog" aria-modal="true" aria-labelledby="reset-title">
+      <h2 id="reset-title">找回密码</h2>
+      <p class="card-sub">用注册邮箱接收验证码，验证后可重设密码</p>
+      <form id="reset-form" class="form-grid">
+        <label class="field">
+          <span>邮箱</span>
+          <input class="input" name="email" type="email" placeholder="注册时填写的邮箱" required>
+        </label>
+        <label class="field">
+          <span>验证码</span>
+          <div class="code-row">
+            <input class="input" name="code" maxlength="6" inputmode="numeric" placeholder="6 位验证码" required>
+            <button type="button" class="btn btn--ghost btn--sm code-btn" id="reset-send-code">发送验证码</button>
+          </div>
+        </label>
+        <label class="field">
+          <span>新密码</span>
+          <input class="input" name="newPassword" type="password" placeholder="6-32 位" autocomplete="new-password" required>
+        </label>
+        <p id="reset-error" class="form-error" hidden></p>
+        <div class="acc-modal-actions">
+          <button type="button" class="btn btn--ghost" id="reset-cancel">取消</button>
+          <button type="submit" class="btn btn--primary" id="reset-submit">重设密码</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="acc-toast" role="status" aria-live="polite" hidden></div>
+  <script src="/assets/js/main.js"></script>
+  <script src="account.js?v=5"></script>
+</body>
+</html>

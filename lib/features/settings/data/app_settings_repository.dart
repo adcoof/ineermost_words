@@ -7,6 +7,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter/painting.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../data/local/app_database.dart';
 import '../../../l10n/app_language.dart';
@@ -40,6 +41,12 @@ const kStarAnnouncementSnoozeKey = 'star_announcement_snooze_until';
 
 /// App 语言：system | zh | en。
 const kAppLanguageSetting = 'app_language';
+
+/// 官方服务器账号与统计相关 KV。
+const kServerTokenSetting = 'server_token';
+const kServerUserJsonSetting = 'server_user_json';
+const kServerInstallIdSetting = 'server_install_id';
+const kSurveyDonePrefix = 'survey_done_';
 
 class AppSettingsRepository {
   final AppDatabase db;
@@ -238,6 +245,47 @@ class AppSettingsRepository {
       db.settings,
     )..where((t) => t.key.equals(kStarAnnouncementSnoozeKey))).go();
   }
+
+  // ---------- 官方服务器：账号 / 安装 ID / 问卷本地标记 ----------
+
+  Future<String> _kvGet(String key) async {
+    final q = db.select(db.settings)..where((t) => t.key.equals(key));
+    final row = await q.getSingleOrNull();
+    return row?.value ?? '';
+  }
+
+  Future<void> _kvSet(String key, String value) async {
+    await db
+        .into(db.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion(key: Value(key), value: Value(value)),
+        );
+  }
+
+  Future<String> serverToken() => _kvGet(kServerTokenSetting);
+
+  Future<void> setServerToken(String token) =>
+      _kvSet(kServerTokenSetting, token.trim());
+
+  Future<String> serverUserJson() => _kvGet(kServerUserJsonSetting);
+
+  Future<void> setServerUserJson(String json) =>
+      _kvSet(kServerUserJsonSetting, json);
+
+  /// 本机匿名安装 ID（UUID，持久化；用于问卷去重与使用统计）。
+  Future<String> serverInstallId() async {
+    final existing = (await _kvGet(kServerInstallIdSetting)).trim();
+    if (existing.isNotEmpty) return existing;
+    final id = const Uuid().v4();
+    await _kvSet(kServerInstallIdSetting, id);
+    return id;
+  }
+
+  Future<bool> surveyDoneLocally(int surveyId) async =>
+      (await _kvGet('$kSurveyDonePrefix$surveyId')) == '1';
+
+  Future<void> markSurveyDoneLocally(int surveyId) =>
+      _kvSet('$kSurveyDonePrefix$surveyId', '1');
 
   /// 保存用户头像到 documents/user/avatar.png，返回绝对路径。
   ///

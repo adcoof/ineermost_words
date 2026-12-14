@@ -163,14 +163,112 @@
     }
   }
 
+  /* ---------- 下载门禁：网页下载必须先注册/登录 ---------- */
+  const SERVER_TOKEN_KEY = "ineermostwords_token";
+  const IS_OFFICIAL_HOST =
+    location.hostname === "ineermostwords.sigborn.xyz" ||
+    location.hostname === "localhost" ||
+    location.hostname === "127.0.0.1";
+  const API_BASE = IS_OFFICIAL_HOST
+    ? "/api/v1"
+    : "https://ineermostwords.sigborn.xyz/api/v1";
+  const ACCOUNT_URL = IS_OFFICIAL_HOST
+    ? "/account/"
+    : "https://ineermostwords.sigborn.xyz/account/";
+
+  function downloadToken() {
+    try {
+      return localStorage.getItem(SERVER_TOKEN_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+  function clearDownloadToken() {
+    try {
+      localStorage.removeItem(SERVER_TOKEN_KEY);
+    } catch {
+      /* 忽略 */
+    }
+  }
+  function gotoLoginForDownload(source) {
+    location.href = `${ACCOUNT_URL}?next=download&source=${encodeURIComponent(source)}`;
+  }
+  function downloadSourceOf(href) {
+    return String(href).includes("github") ? "github" : "gitee";
+  }
+  async function startDownload(href) {
+    const source = downloadSourceOf(href);
+    const token = downloadToken();
+    if (!token) {
+      gotoLoginForDownload(source);
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE}/download/${source}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || data.code !== 200) {
+        if (res.status === 401 || res.status === 403) {
+          clearDownloadToken();
+          gotoLoginForDownload(source);
+          return;
+        }
+        const msg =
+          (data && (data.message || (data.error && data.error.message))) ||
+          "获取下载地址失败";
+        throw new Error(msg);
+      }
+      const url = (data.data && data.data.url) || data.url;
+      if (!url) throw new Error("下载地址为空");
+      window.location.href = url;
+    } catch (err) {
+      window.alert("获取下载地址失败：" + (err && err.message ? err.message : err));
+    }
+  }
+
+  /* ---------- 管理员账号：首页导航栏显示「管理」按钮 ---------- */
+  const navAdminLink = doc.getElementById("navAdminLink");
+  if (navAdminLink && downloadToken()) {
+    fetch(`${API_BASE}/user/info`, {
+      headers: {
+        Authorization: `Bearer ${downloadToken()}`,
+        Accept: "application/json",
+      },
+    })
+      .then(async (res) => {
+        const body = await res.json().catch(() => null);
+        if (res.status === 401 || res.status === 403) {
+          clearDownloadToken();
+          return;
+        }
+        const user = body && body.data;
+        if (res.ok && user && (user.role === 1 || user.role === 2)) {
+          navAdminLink.style.display = "";
+        }
+      })
+      .catch(() => {
+        /* 未登录或网络失败时保持隐藏 */
+      });
+  }
+
   if (starModal) {
     doc.addEventListener("click", (event) => {
       const link = event.target.closest('a[href^="/dl/"]');
       if (!link) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      if (starSnoozed()) return;
       event.preventDefault();
-      openStarModal(link.getAttribute("href"));
+      const href = link.getAttribute("href");
+      const source = downloadSourceOf(href);
+      if (!downloadToken()) {
+        gotoLoginForDownload(source);
+        return;
+      }
+      if (!starSnoozed()) {
+        openStarModal(href);
+        return;
+      }
+      void startDownload(href);
     });
 
     starModal.querySelectorAll("[data-star-close]").forEach((el) => {
@@ -182,7 +280,7 @@
       rememberStarChoice();
       starModal.hidden = true;
       doc.body.classList.remove("is-locked");
-      window.location.assign(href);
+      void startDownload(href);
     });
 
     starModal.querySelectorAll("[data-star-go]").forEach((a) => {

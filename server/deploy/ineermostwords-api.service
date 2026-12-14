@@ -1,0 +1,27 @@
+[Unit]
+Description=Ineermostwords backend API (accounts, survey, usage stats, announcements)
+After=network.target
+
+[Service]
+Type=simple
+User=ineermostwords
+Group=ineermostwords
+WorkingDirectory=/opt/ineermostwords-api
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/opt/ineermostwords-api/ineermostwords.env
+ExecStart=/usr/bin/python3 /opt/ineermostwords-api/app.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/ineermostwords-api/data
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

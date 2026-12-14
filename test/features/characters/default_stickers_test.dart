@@ -20,4 +20,26 @@ void main() {
       isTrue,
     );
   });
+
+  test('默认贴纸按源文件名分类的数量正确', () {
+    final counts = {
+      for (final e in kDefaultStickerAssets.entries) e.key: e.value.length,
+    };
+    expect(counts, {
+      'happy': 1,
+      'angry': 2,
+      'sad': 3,
+      'amused': 1,
+      'confused': 4,
+      'shy': 1,
+      'surprised': 2,
+      'smug': 2,
+      'speechless': 1,
+      'scared': 1,
+      'crying': 0,
+      'loving': 1,
+      'thinking': 1,
+      'sleepy': 1,
+    });
+  });
 }

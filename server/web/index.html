@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="violet">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#07060F">
+  <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
+  <link rel="apple-touch-icon" href="/assets/img/icon-180.png">
+  <title>心语 · 后台管理</title>
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <link rel="stylesheet" href="admin.css?v=8">
+</head>
+<body>
+  <div class="bg" aria-hidden="true">
+    <div class="bg-grid"></div>
+    <div class="bg-orb bg-orb--1"></div>
+    <div class="bg-orb bg-orb--2"></div>
+    <div class="bg-orb bg-orb--3"></div>
+    <div class="bg-noise"></div>
+  </div>
+
+  <!-- 管理员登录 -->
+  <div id="login-view" class="admin-login" hidden>
+    <form id="login-form" class="admin-card login-card" autocomplete="on">
+      <div class="login-head">
+        <img src="/assets/img/icon-192.png" alt="" width="56" height="56">
+        <h1>心语 · 后台管理</h1>
+        <p class="acc-muted">请使用管理员账号登录</p>
+      </div>
+      <div class="form-grid">
+        <label class="field">
+          <span>用户名或邮箱</span>
+          <input class="input" id="login-username" name="username" type="text" autocomplete="username" placeholder="管理员账号" required>
+        </label>
+        <label class="field">
+          <span>密码</span>
+          <input class="input" id="login-password" name="password" type="password" autocomplete="current-password" placeholder="密码" required>
+        </label>
+        <p id="login-error" class="form-error" hidden></p>
+        <button class="btn btn--primary btn--block" type="submit" id="login-btn">登录后台</button>
+        <div class="form-foot">
+          <a class="link-btn" href="/account/">前往账号中心</a>
+          <span class="acc-muted small"> · </span>
+          <a class="link-btn" href="/">返回首页</a>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <!-- 后台主界面 -->
+  <div id="app-view" class="admin-layout" hidden>
+    <aside class="admin-sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-brand">
+          <img src="/assets/img/icon-192.png" alt="" width="34" height="34">
+          <div>
+            <h2>管理后台</h2>
+            <span class="brand__sub">ineermostwords</span>
+          </div>
+        </div>
+        <a class="back-link" href="/">← 返回前台</a>
+      </div>
+
+      <div class="sidebar-user">
+        <div class="sidebar-avatar" id="sidebar-avatar">A</div>
+        <div class="sidebar-user-info">
+          <strong id="sidebar-nickname">管理员</strong>
+          <span id="sidebar-role" class="muted small">管理员</span>
+        </div>
+        <button type="button" class="btn btn--ghost btn--sm" id="logout-btn" title="退出登录">退出</button>
+      </div>
+
+      <nav class="sidebar-nav" role="tablist" aria-label="后台分区">
+        <button class="nav-item is-active" role="tab" data-tab="overview" aria-selected="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V11M10 19V5M16 19v-8M22 19H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>概览</span>
+        </button>
+        <button class="nav-item" role="tab" data-tab="users" aria-selected="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 20v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>用户管理</span>
+        </button>
+        <button class="nav-item" role="tab" data-tab="survey" aria-selected="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 5h6M9 12h6M9 16h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>用户问卷</span>
+        </button>
+        <button class="nav-item" role="tab" data-tab="announce" aria-selected="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zM15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>公告</span>
+        </button>
+      </nav>
+    </aside>
+
+    <main class="admin-main">
+      <div id="toast" class="acc-toast" role="status" aria-live="polite" hidden></div>
+
+      <!-- 顶部统计卡片（仿 youdazi：固定展示） -->
+      <div id="top-stats" class="stats-grid" aria-label="关键指标"></div>
+
+      <!-- 概览 -->
+      <section id="tab-overview" class="tab-panel" role="tabpanel">
+        <div class="panel-header">
+          <h3>数据概览</h3>
+          <div class="panel-actions">
+            <div class="segmented segmented-sm" role="group" aria-label="时间范围">
+              <button type="button" class="seg is-active" data-days="7">近 7 天</button>
+              <button type="button" class="seg" data-days="30">近 30 天</button>
+              <button type="button" class="seg" data-days="90">近 90 天</button>
+            </div>
+            <span id="overview-updated" class="muted small"></span>
+            <button id="refresh-btn" class="btn btn--ghost btn--sm" type="button">刷新</button>
+          </div>
+        </div>
+
+        <section class="admin-card chart-card">
+          <div class="card-head">
+            <div>
+              <h2>每日趋势</h2>
+              <p class="card-sub" id="chart-subtitle">按北京时间统计</p>
+            </div>
+            <div class="card-tools">
+              <div class="segmented segmented-sm" role="group" aria-label="图表指标">
+                <button type="button" class="seg is-active" data-metric="active_installs">活跃安装</button>
+                <button type="button" class="seg" data-metric="new_users">新增用户</button>
+                <button type="button" class="seg" data-metric="sessions">会话数</button>
+                <button type="button" class="seg" data-metric="duration_seconds">人均时长</button>
+              </div>
+              <button type="button" class="btn btn--ghost btn--sm" id="trend-table-toggle" aria-expanded="false">数据表</button>
+            </div>
+          </div>
+          <div id="trend-chart" class="chart-wrap"></div>
+          <div id="trend-table-wrap" class="table-wrap" hidden>
+            <table class="data-table" id="trend-table"></table>
+          </div>
+        </section>
+      </section>
+
+      <!-- 用户管理 -->
+      <section id="tab-users" class="tab-panel" role="tabpanel" hidden>
+        <div class="panel-header">
+          <h3>用户管理</h3>
+        </div>
+        <div class="toolbar">
+          <input id="user-search" class="input search-input" type="search" placeholder="搜索用户名 / 昵称 / 邮箱 / ID…">
+          <button type="button" class="btn btn--primary btn--sm" id="user-search-btn">搜索</button>
+          <button type="button" class="btn btn--ghost btn--sm" id="user-reset-btn">重置</button>
+          <span id="users-sub" class="muted small toolbar-note"></span>
+        </div>
+        <section class="admin-card">
+          <div class="table-wrap" id="users-table-wrap"></div>
+          <div class="pagination">
+            <button type="button" class="btn btn--ghost btn--sm" id="users-prev">上一页</button>
+            <span id="users-page" class="muted small"></span>
+            <button type="button" class="btn btn--ghost btn--sm" id="users-next">下一页</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- 问卷 -->
+      <section id="tab-survey" class="tab-panel" role="tabpanel" hidden>
+        <div class="panel-header">
+          <h3>用户问卷</h3>
+          <div class="panel-actions">
+            <label class="inline-field">
+              <span>问卷</span>
+              <select id="survey-select" class="input"></select>
+            </label>
+            <span id="survey-status" class="badge"></span>
+            <button type="button" class="btn btn--ghost btn--sm" id="survey-toggle-active">关闭问卷</button>
+            <button type="button" class="btn btn--ghost btn--sm" id="survey-export">导出 CSV</button>
+          </div>
+        </div>
+        <div id="survey-summary" class="survey-summary"></div>
+        <section class="admin-card">
+          <div class="card-head">
+            <div>
+              <h2>全部回复</h2>
+              <p class="card-sub" id="survey-responses-sub"></p>
+            </div>
+          </div>
+          <div class="table-wrap" id="survey-responses-wrap"></div>
+        </section>
+      </section>
+
+      <!-- 公告 -->
+      <section id="tab-announce" class="tab-panel" role="tabpanel" hidden>
+        <div class="panel-header">
+          <h3>公告管理</h3>
+        </div>
+        <div class="announce-layout">
+          <section class="admin-card">
+            <div class="card-head">
+              <div>
+                <h2>已发布公告</h2>
+                <p class="card-sub">按置顶与发布时间排序，含已下线</p>
+              </div>
+            </div>
+            <div id="announce-list" class="announce-list"></div>
+          </section>
+
+          <section class="admin-card">
+            <div class="card-head">
+              <div>
+                <h2>发布新公告</h2>
+                <p class="card-sub">保存后 App 拉取公告接口即可看到</p>
+              </div>
+            </div>
+            <form id="announce-form" class="form-grid">
+              <label class="field">
+                <span>标题</span>
+                <input class="input" name="title" maxlength="120" required placeholder="例如：v2.3 更新说明">
+              </label>
+              <label class="field">
+                <span>正文</span>
+                <textarea class="input" name="body" rows="5" maxlength="5000" required placeholder="支持多行纯文本"></textarea>
+              </label>
+              <div class="form-row">
+                <label class="field">
+                  <span>级别</span>
+                  <select class="input" name="level">
+                    <option value="info">info · 普通</option>
+                    <option value="important">important · 重要</option>
+                    <option value="maintenance">maintenance · 维护</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>平台</span>
+                  <select class="input" name="platform">
+                    <option value="">全部平台</option>
+                    <option value="android">Android</option>
+                    <option value="ios">iOS</option>
+                    <option value="windows">Windows</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row">
+                <label class="field">
+                  <span>最低版本（可选）</span>
+                  <input class="input" name="min_version" placeholder="如 2.2.0">
+                </label>
+                <label class="field">
+                  <span>最高版本（可选）</span>
+                  <input class="input" name="max_version" placeholder="如 2.3.0">
+                </label>
+              </div>
+              <div class="form-row">
+                <label class="field">
+                  <span>生效时间（可选）</span>
+                  <input class="input" name="start_at" type="datetime-local">
+                </label>
+                <label class="field">
+                  <span>结束时间（可选）</span>
+                  <input class="input" name="end_at" type="datetime-local">
+                </label>
+              </div>
+              <label class="check-field">
+                <input type="checkbox" name="pinned">
+                <span>置顶显示</span>
+              </label>
+              <p id="announce-error" class="form-error" hidden></p>
+              <button class="btn btn--primary" type="submit" id="announce-submit">发布公告</button>
+            </form>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 用户详情弹窗 -->
+  <div id="user-detail-modal" class="admin-modal" hidden>
+    <div class="admin-modal-card" role="dialog" aria-modal="true" aria-labelledby="user-detail-title">
+      <div class="modal-head">
+        <h2 id="user-detail-title">用户详情</h2>
+        <button type="button" class="modal-close" id="user-detail-close" aria-label="关闭">×</button>
+      </div>
+      <div id="user-detail-body"></div>
+    </div>
+  </div>
+
+  <div id="viz-tooltip" class="viz-tooltip" hidden></div>
+
+  <script src="/assets/js/main.js"></script>
+  <script src="admin.js?v=10"></script>
+</body>
+</html>

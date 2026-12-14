@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:ai_roleplay_chat/app/app.dart';
 import 'package:ai_roleplay_chat/app/providers.dart';
+import 'package:ai_roleplay_chat/core/server/server_client.dart';
 import 'package:ai_roleplay_chat/data/local/app_database.dart';
 import 'package:ai_roleplay_chat/features/settings/data/app_settings_repository.dart';
 import 'package:ai_roleplay_chat/l10n/app_language.dart';
@@ -8,17 +11,94 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _FakeServerClient implements ServerClient {
+  static const _user = {
+    'id': 1,
+    'username': 'tester',
+    'nickname': 'tester',
+    'email': 'tester@example.com',
+    'role': 0,
+  };
+
+  @override
+  Future<Map<String, dynamic>> login({
+    required String username,
+    required String password,
+  }) async => {'token': 'fake-token', 'user': _user};
+
+  @override
+  Future<Map<String, dynamic>> register({
+    required String username,
+    required String password,
+    required String email,
+    required String code,
+  }) async => {'token': 'fake-token', 'user': _user};
+
+  @override
+  Future<void> sendCode(String email) async {}
+
+  @override
+  Future<void> sendResetCode(String email) async {}
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {}
+
+  @override
+  Future<Map<String, dynamic>> userInfo(String token) async =>
+      Map<String, dynamic>.from(_user);
+
+  @override
+  Future<Map<String, dynamic>?> activeSurvey({
+    String? token,
+    String? installId,
+  }) async => null;
+
+  @override
+  Future<void> submitSurvey({
+    required int surveyId,
+    required Map<String, dynamic> answers,
+    String? token,
+    String? installId,
+  }) async {}
+
+  @override
+  Future<void> heartbeat({
+    required String installId,
+    required String sessionId,
+    required String event,
+    String? token,
+    String? appVersion,
+    String platform = 'android',
+  }) async {}
+}
+
 void main() {
   testWidgets('启动页过渡到主界面，底部导航切换角色页', (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final overrides = [
       // 测试进程内内存库。
       appDatabaseProvider.overrideWithValue(db),
+      serverClientProvider.overrideWithValue(_FakeServerClient()),
     ];
+    final repo = AppSettingsRepository(db);
+    // 强登录门禁：预先写入测试登录态，跳过登录页。
+    await repo.setServerToken('fake-token');
+    await repo.setServerUserJson(
+      jsonEncode({
+        'id': 1,
+        'username': 'tester',
+        'nickname': 'tester',
+        'email': 'tester@example.com',
+        'role': 0,
+      }),
+    );
     // 导航测试固定中文，且不弹出启动公告。
-    await AppSettingsRepository(db).setAppLanguage(AppLanguage.zh);
-    await AppSettingsRepository(db)
-        .snoozeStarAnnouncement(DateTime.now().add(const Duration(days: 7)));
+    await repo.setAppLanguage(AppLanguage.zh);
+    await repo.snoozeStarAnnouncement(DateTime.now().add(const Duration(days: 7)));
 
     await tester.pumpWidget(
       ProviderScope(overrides: overrides, child: const AiRoleplayApp()),
