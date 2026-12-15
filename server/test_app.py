@@ -805,6 +805,50 @@ class ApiTestCase(unittest.TestCase):
         # 无活跃用户的日子人均为 0，而不是除零报错
         self.assertEqual(stats["daily"][0]["avg_duration_seconds"], 0)
 
+    def test_admin_user_usage_detail(self):
+        code, reg = self.register_user(username="bob", email="bob@example.com")
+        bob_id = reg["data"]["user"]["id"]
+        now = backend.now_ts()
+        with backend.ClosingConn(backend.connect(self.db_path)) as conn:
+            rows = [
+                ("install-bob-0001", "sess-bob-1", now - 300, now - 200, 300, "203.0.113.1", "2.3.0+18", "android"),
+                ("install-bob-0001", "sess-bob-2", now - 120, now - 20, 200, "203.0.113.2", "2.3.0+18", "android"),
+            ]
+            for install, sess, started, seen, dur, ip, ver, plat in rows:
+                conn.execute(
+                    "INSERT INTO usage_sessions (install_id, session_id, user_id, started_at, last_seen_at, "
+                    "ended_at, duration_seconds, ip, app_version, platform) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (install, sess, bob_id, started, seen, seen, dur, ip, ver, plat),
+                )
+        code, data = self.request("GET", "/api/v1/admin/users/%d/usage?days=7" % bob_id)
+        self.assertEqual(code, 200)
+        self.assertEqual(data["user_id"], bob_id)
+        self.assertEqual(data["range_days"], 7)
+        s = data["summary"]
+        self.assertEqual(s["sessions"], 2)
+        self.assertEqual(s["duration_seconds"], 500)
+        self.assertEqual(s["avg_session_seconds"], 250)
+        self.assertEqual(s["active_days"], 1)
+        self.assertEqual(s["installs"], 1)
+        self.assertEqual(s["ip_count"], 2)
+        self.assertEqual(s["last_ip"], "203.0.113.2")
+        self.assertEqual(len(data["daily"]), 7)
+        self.assertEqual(data["daily"][-1]["sessions"], 2)
+        self.assertEqual(data["daily"][-1]["duration_seconds"], 500)
+        self.assertEqual(len(data["recent_sessions"]), 2)
+        self.assertEqual(data["recent_sessions"][0]["app_version"], "2.3.0+18")
+        self.assertEqual(data["versions"][0]["version"], "2.3.0+18")
+
+        # 无使用记录的用户返回零值
+        code, data = self.request("GET", "/api/v1/admin/users/%d/usage" % self.get_admin_auth()["id"])
+        self.assertEqual(code, 200)
+        self.assertEqual(data["summary"]["sessions"], 0)
+        self.assertEqual(data["summary"]["duration_seconds"], 0)
+        self.assertEqual(data["daily"][-1]["duration_seconds"], 0)
+        code, data = self.request("GET", "/api/v1/admin/users/99999/usage")
+        self.assertEqual(code, 404)
+
     # ---------- 管理后台权限与用户管理（对齐 youdazi） ----------
 
     def test_admin_endpoints_require_admin_role(self):

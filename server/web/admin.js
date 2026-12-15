@@ -778,8 +778,11 @@
 
   function openUserDetail(userId) {
     state.detailUserId = userId;
-    api('/admin/users/' + userId).then(function (u) {
-      renderUserDetail(u);
+    Promise.all([
+      api('/admin/users/' + userId),
+      api('/admin/users/' + userId + '/usage?days=14').catch(function () { return null; })
+    ]).then(function (results) {
+      renderUserDetail(results[0], results[1]);
       $('user-detail-modal').hidden = false;
     }).catch(handleError);
   }
@@ -796,7 +799,7 @@
     if (e.key === 'Escape' && !$('user-detail-modal').hidden) closeUserDetail();
   });
 
-  function renderUserDetail(u) {
+  function renderUserDetail(u, usage) {
     var body = $('user-detail-body');
     body.textContent = '';
     var avatar = h('div', { class: 'detail-avatar' });
@@ -856,7 +859,102 @@
     }));
     body.appendChild(hero);
     body.appendChild(grid);
+    body.appendChild(renderUserUsage(usage));
     body.appendChild(actions);
+  }
+
+  function renderUserUsage(usage) {
+    var section = h('div', { class: 'usage-section' });
+    section.appendChild(h('h3', { class: 'detail-section-title', text: '使用情况' }));
+    if (!usage || !usage.summary) {
+      section.appendChild(h('p', { class: 'acc-muted small', text: '使用数据加载失败' }));
+      return section;
+    }
+    var s = usage.summary;
+    if (!s.sessions) {
+      section.appendChild(h('p', {
+        class: 'acc-muted small',
+        text: '该用户暂无使用记录（登录 App 并保持使用后会产生心跳统计）。'
+      }));
+      return section;
+    }
+    var tiles = [
+      ['累计使用时长', fmtDuration(s.duration_seconds)],
+      ['会话次数', fmtNumber(s.sessions) + ' 次'],
+      ['平均每次', fmtDuration(s.avg_session_seconds)],
+      ['活跃天数', fmtNumber(s.active_days) + ' 天'],
+      ['最近使用', fmtDateTime(s.last_used_at)],
+      ['最近 IP', s.last_ip || '—']
+    ];
+    var statGrid = h('div', { class: 'usage-stat-grid' });
+    tiles.forEach(function (t) {
+      statGrid.appendChild(h('div', { class: 'usage-stat' },
+        h('span', { class: 'usage-stat-label', text: t[0] }),
+        h('strong', { class: 'usage-stat-value', text: t[1] })
+      ));
+    });
+    section.appendChild(statGrid);
+
+    var daily = usage.daily || [];
+    var maxDur = 0;
+    daily.forEach(function (d) { if (d.duration_seconds > maxDur) maxDur = d.duration_seconds; });
+    var chart = h('div', { class: 'usage-chart' });
+    chart.appendChild(h('div', { class: 'usage-chart-head' },
+      h('span', { class: 'usage-chart-title', text: '近 ' + usage.range_days + ' 天使用时长' }),
+      h('span', {
+        class: 'acc-muted small',
+        text: '合计 ' + fmtDuration(s.range_duration_seconds) + ' · ' + s.range_sessions + ' 次会话'
+      })
+    ));
+    var bars = h('div', { class: 'usage-bars' });
+    daily.forEach(function (d, idx) {
+      var pct = maxDur > 0 ? Math.max(d.duration_seconds / maxDur * 100, d.duration_seconds > 0 ? 3 : 0) : 0;
+      var tip = d.date + '：' + fmtDuration(d.duration_seconds) + ' · ' + d.sessions + ' 次';
+      var fill = h('div', { class: 'usage-bar-fill' });
+      fill.style.height = pct + '%';
+      var showDay = idx === 0 || idx === daily.length - 1 || idx % Math.max(1, Math.ceil(daily.length / 5)) === 0;
+      bars.appendChild(h('div', {
+        class: 'usage-bar-col', tabindex: '0', 'data-tooltip': tip, 'aria-label': tip
+      },
+        h('div', { class: 'usage-bar-track' }, fill),
+        h('span', { class: 'usage-bar-day', text: showDay ? d.date.slice(5) : '' })
+      ));
+    });
+    chart.appendChild(bars);
+    section.appendChild(chart);
+
+    if (usage.versions && usage.versions.length) {
+      var verLine = usage.versions.map(function (v) {
+        return v.version + ' × ' + v.sessions + '（' + fmtDuration(v.duration_seconds) + '）';
+      }).join(' · ');
+      section.appendChild(h('p', { class: 'usage-version-line', text: '版本分布：' + verLine }));
+    }
+
+    var recent = usage.recent_sessions || [];
+    if (recent.length) {
+      var table = h('table', { class: 'data-table usage-table' });
+      table.appendChild(h('thead', {}, h('tr', {},
+        h('th', { text: '开始时间' }),
+        h('th', { text: '最后活跃' }),
+        h('th', { text: '时长' }),
+        h('th', { text: '版本 / 平台' }),
+        h('th', { text: 'IP' })
+      )));
+      var tbody = h('tbody', {});
+      recent.slice(0, 10).forEach(function (r) {
+        tbody.appendChild(h('tr', {},
+          h('td', { text: fmtDateTime(r.started_at) }),
+          h('td', { text: fmtDateTime(r.last_seen_at) }),
+          h('td', { text: fmtDuration(r.duration_seconds) }),
+          h('td', { text: (r.app_version || '未知') + ' · ' + (r.platform || '—') }),
+          h('td', { text: r.ip || '—' })
+        ));
+      });
+      table.appendChild(tbody);
+      section.appendChild(h('p', { class: 'usage-table-title', text: '最近使用记录' + (recent.length > 10 ? '（显示最近 10 条）' : '') }));
+      section.appendChild(h('div', { class: 'table-wrap' }, table));
+    }
+    return section;
   }
 
   // ---------- 问卷 ----------
@@ -918,22 +1016,66 @@
     if (isRating) entries.sort(function (a, b) { return Number(a.key) - Number(b.key); });
     var max = 0;
     entries.forEach(function (e) { if (e.value > max) max = e.value; });
+    var topMarked = false;
     var list = h('div', { class: 'bar-list' });
     entries.forEach(function (e) {
       var pct = total > 0 ? Math.round(e.value / total * 1000) / 10 : 0;
       var label = isRating ? e.key + ' 分' : e.key;
       var tipText = label + '：' + e.value + ' 票（' + pct + '%）';
+      var isTop = !isRating && !topMarked && max > 0 && e.value === max;
+      if (isTop) topMarked = true;
       var fill = h('div', { class: 'bar-fill' });
       if (max > 0 && e.value > 0) fill.style.width = Math.max((e.value / max) * 100, 1.5) + '%';
       var rail = h('div', { class: 'bar-rail' }, fill);
+      var labelWrap = h('div', { class: 'bar-label' },
+        h('span', { text: label }),
+        isTop ? h('span', { class: 'bar-top-tag', text: '最多' }) : null
+      );
       list.appendChild(h('div', {
-        class: 'bar-row', tabindex: '0', 'aria-label': tipText, 'data-tooltip': tipText
+        class: 'bar-row' + (isTop ? ' is-top' : ''), tabindex: '0', 'aria-label': tipText, 'data-tooltip': tipText
       },
-        h('div', { class: 'bar-label', text: label }),
-        h('div', { class: 'bar-track' }, rail, h('span', { class: 'bar-value', text: String(e.value) }))
+        labelWrap,
+        h('div', { class: 'bar-track' },
+          rail,
+          h('span', { class: 'bar-value', text: String(e.value) }),
+          h('span', { class: 'bar-percent', text: pct + '%' })
+        )
       ));
     });
     return list;
+  }
+
+  function surveyInsight(q) {
+    if (q.type === 'single' || q.type === 'multi') {
+      var counts = q.counts || {};
+      var topKey = null;
+      var topVal = -1;
+      Object.keys(counts).forEach(function (k) {
+        var v = Number(counts[k]) || 0;
+        if (v > topVal) { topVal = v; topKey = k; }
+      });
+      if (topKey === null || topVal <= 0) {
+        return { label: q.title, value: '暂无回答', sub: q.answered + ' 人作答' };
+      }
+      var pct = q.answered > 0 ? Math.round(topVal / q.answered * 1000) / 10 : 0;
+      return {
+        label: q.title,
+        value: topKey,
+        sub: (q.type === 'multi' ? '最受欢迎 · ' : '最多选择 · ') + topVal + ' 票（' + pct + '%）'
+      };
+    }
+    if (q.type === 'rating') {
+      return {
+        label: q.title,
+        value: q.average != null ? String(q.average) : '—',
+        sub: q.answered + ' 人评分'
+      };
+    }
+    return {
+      label: q.title,
+      value: q.answered + ' 条',
+      sub: '文字回答'
+    };
   }
 
   function collectTextAnswers(questionId) {
@@ -970,57 +1112,99 @@
     toggleBtn.textContent = survey.active ? '关闭问卷' : '开启问卷';
     $('survey-export').hidden = false;
 
+    var responses = (state.surveyResponses && state.surveyResponses.responses) || [];
+    var loggedCount = 0;
+    var anonCount = 0;
+    var latestTs = null;
+    responses.forEach(function (r) {
+      if (r.user_id) loggedCount += 1; else anonCount += 1;
+      if (!latestTs || r.created_at > latestTs) latestTs = r.created_at;
+    });
     var wrap = $('survey-summary');
     wrap.textContent = '';
-    wrap.appendChild(h('div', { class: 'admin-card' },
+    var overview = h('div', { class: 'admin-card survey-overview-card' },
       h('div', { class: 'card-head' },
         h('div', {},
           h('h2', { text: summary.title }),
-          h('p', { class: 'card-sub', text: summary.total_responses + ' 份回复 · 创建于 ' + fmtDateTime(survey.created_at) })
+          h('p', { class: 'card-sub', text: '创建于 ' + fmtDateTime(survey.created_at) + ' · 共 ' + summary.questions.length + ' 题' })
         )
       ),
-      survey.description ? h('p', { class: 'acc-muted', style: 'font-size:13px', text: survey.description }) : null
-    ));
-
-    if (!summary.total_responses) {
-      wrap.appendChild(h('div', { class: 'survey-empty', text: '还没有人提交问卷。App 接入问卷入口后，回复会显示在这里。' }));
-    }
-
-    summary.questions.forEach(function (q, idx) {
-      var card = h('div', { class: 'admin-card question-card' });
-      card.appendChild(h('div', { class: 'q-head' },
-        h('span', { class: 'q-index', text: idx + 1 }),
-        h('span', { class: 'q-title', text: q.title }),
-        h('span', { class: 'q-ad-pill', text: typeLabel(q.type) }),
-        h('span', { class: 'q-meta', text: '已答 ' + q.answered + ' / ' + summary.total_responses })
+      survey.description ? h('p', { class: 'acc-muted survey-desc', text: survey.description }) : null
+    );
+    var statGrid = h('div', { class: 'survey-stat-grid' });
+    [
+      ['总回复', fmtNumber(summary.total_responses), '份'],
+      ['登录用户', fmtNumber(loggedCount), '份'],
+      ['匿名提交', fmtNumber(anonCount), '份'],
+      ['最近提交', latestTs ? fmtDateTime(latestTs) : '—', '']
+    ].forEach(function (st) {
+      statGrid.appendChild(h('div', { class: 'survey-stat' },
+        h('span', { class: 'survey-stat-label', text: st[0] }),
+        h('strong', { class: 'survey-stat-value' },
+          h('span', { text: st[1] }),
+          st[2] ? h('small', { text: ' ' + st[2] }) : null
+        )
       ));
-      if (q.type === 'single' || q.type === 'multi') {
-        card.appendChild(renderBars(q.counts, summary.total_responses));
-      } else if (q.type === 'rating') {
-        if (q.average != null) {
-          card.appendChild(h('div', { class: 'rating-avg' },
-            h('strong', { text: String(q.average) }),
-            h('span', { class: 'acc-muted small', text: '平均分 · ' + q.answered + ' 人评分' })
-          ));
-        }
-        card.appendChild(renderBars(q.counts, q.answered, true));
-      } else {
-        var texts = collectTextAnswers(q.id);
-        if (!texts.length) {
-          card.appendChild(h('div', { class: 'acc-muted small', text: '暂无文字回答' }));
-        } else {
-          var list = h('ul', { class: 'text-answers' });
-          texts.forEach(function (item) {
-            list.appendChild(h('li', {},
-              item.text,
-              item.time ? h('div', { class: 'acc-muted small', style: 'margin-top:6px', text: fmtDateTime(item.time) + (item.who ? ' · ' + item.who : '') }) : null
-            ));
-          });
-          card.appendChild(list);
-        }
-      }
-      wrap.appendChild(card);
     });
+    overview.appendChild(statGrid);
+    if (summary.total_responses > 0) {
+      var insights = h('div', { class: 'insight-grid' });
+      summary.questions.forEach(function (q) {
+        var ins = surveyInsight(q);
+        insights.appendChild(h('div', { class: 'insight-card' },
+          h('span', { class: 'insight-label', text: ins.label }),
+          h('strong', { class: 'insight-value', text: ins.value }),
+          h('span', { class: 'insight-sub', text: ins.sub })
+        ));
+      });
+      overview.appendChild(insights);
+    } else {
+      wrap.appendChild(h('div', { class: 'survey-empty', text: '还没有人提交问卷。' }));
+    }
+    wrap.appendChild(overview);
+
+    if (summary.questions.length) {
+      summary.questions.forEach(function (q, idx) {
+        var card = h('div', { class: 'admin-card question-card' });
+        var answeredPct = summary.total_responses > 0
+          ? Math.round(q.answered / summary.total_responses * 1000) / 10 : 0;
+        card.appendChild(h('div', { class: 'q-head' },
+          h('span', { class: 'q-index', text: idx + 1 }),
+          h('span', { class: 'q-title', text: q.title }),
+          h('span', { class: 'q-ad-pill', text: typeLabel(q.type) }),
+          h('span', { class: 'q-meta', text: '已答 ' + q.answered + ' / ' + summary.total_responses + '（' + answeredPct + '%）' })
+        ));
+        if (q.type === 'single' || q.type === 'multi') {
+          if (q.type === 'multi') {
+            card.appendChild(h('p', { class: 'q-note', text: '多选题，百分比按作答人数计算。' }));
+          }
+          card.appendChild(renderBars(q.counts, q.answered, false));
+        } else if (q.type === 'rating') {
+          if (q.average != null) {
+            card.appendChild(h('div', { class: 'rating-avg' },
+              h('strong', { text: String(q.average) }),
+              h('span', { class: 'acc-muted small', text: '平均分 · ' + q.answered + ' 人评分' })
+            ));
+          }
+          card.appendChild(renderBars(q.counts, q.answered, true));
+        } else {
+          var texts = collectTextAnswers(q.id);
+          if (!texts.length) {
+            card.appendChild(h('div', { class: 'acc-muted small', text: '暂无文字回答' }));
+          } else {
+            var list = h('ul', { class: 'text-answers' });
+            texts.forEach(function (item) {
+              list.appendChild(h('li', {},
+                h('div', { class: 'text-answer-body', text: item.text }),
+                item.time ? h('div', { class: 'acc-muted small', style: 'margin-top:6px', text: fmtDateTime(item.time) + (item.who ? ' · ' + item.who : '') }) : null
+              ));
+            });
+            card.appendChild(list);
+          }
+        }
+        wrap.appendChild(card);
+      });
+    }
 
     renderSurveyResponses();
   }
@@ -1030,38 +1214,54 @@
     var data = state.surveyResponses;
     var wrap = $('survey-responses-wrap');
     wrap.textContent = '';
-    $('survey-responses-sub').textContent = data ? ('共 ' + data.total + ' 条' + (data.total > data.responses.length ? '，当前显示最近 ' + data.responses.length + ' 条' : '')) : '';
-    var table = h('table', { class: 'data-table' });
-    table.appendChild(h('thead', {}, h('tr', {},
-      h('th', { text: '时间' }),
-      h('th', { text: '身份' }),
-      h('th', { text: 'IP' }),
-      h('th', { text: '回答' })
-    )));
-    var tbody = h('tbody', {});
+    $('survey-responses-sub').textContent = data ? ('共 ' + data.total + ' 条' + (data.total > data.responses.length ? '，当前显示最近 ' + data.responses.length + ' 条' : '') + ' · 最新提交在前') : '';
     var responses = (data && data.responses) || [];
     if (!responses.length) {
-      tbody.appendChild(h('tr', { class: 'empty-row' }, h('td', { colspan: '4', text: '暂无回复' })));
+      wrap.appendChild(h('div', { class: 'survey-empty', text: '暂无回复' }));
+      return;
     }
     var questions = survey && survey.questions ? survey.questions : [];
+    var list = h('div', { class: 'response-list' });
     responses.forEach(function (r) {
-      var lines = [];
+      var identity = r.user_id
+        ? ('用户 #' + r.user_id)
+        : ('匿名用户 · ' + (r.install_id ? r.install_id.slice(0, 12) : '—'));
+      var head = h('div', { class: 'response-head' },
+        h('span', { class: 'response-avatar', text: r.user_id ? 'U' : '匿' }),
+        h('div', { class: 'response-meta' },
+          h('strong', { text: identity }),
+          h('span', { class: 'acc-muted small', text: fmtDateTime(r.created_at) + ' · IP ' + (r.ip || '—') })
+        )
+      );
+      var answers = h('div', { class: 'response-answers' });
+      var answeredCount = 0;
       questions.forEach(function (q) {
         var v = r.answers ? r.answers[q.id] : null;
         if (v == null || v === '' || (Array.isArray(v) && !v.length)) return;
-        if (Array.isArray(v)) v = v.join('、');
-        lines.push(q.title + '：' + v);
+        answeredCount += 1;
+        var answerNode;
+        if (Array.isArray(v)) {
+          answerNode = h('div', { class: 'ra-chips' }, v.map(function (x) {
+            return h('span', { class: 'ra-chip', text: String(x) });
+          }));
+        } else if (q.type === 'rating') {
+          answerNode = h('span', { class: 'ra-chip', text: String(v) + ' 分' });
+        } else if (q.type === 'text') {
+          answerNode = h('span', { class: 'ra-text', text: String(v) });
+        } else {
+          answerNode = h('span', { class: 'ra-chip', text: String(v) });
+        }
+        answers.appendChild(h('div', { class: 'response-answer' },
+          h('span', { class: 'ra-q', text: q.title }),
+          answerNode
+        ));
       });
-      var identity = r.user_id ? ('用户 #' + r.user_id) : ('匿名 · ' + (r.install_id ? r.install_id.slice(0, 12) : '—'));
-      tbody.appendChild(h('tr', {},
-        h('td', { text: fmtDateTime(r.created_at) }),
-        h('td', { text: identity }),
-        h('td', { text: r.ip || '—' }),
-        h('td', { class: 'wrap', text: lines.join('\n') })
-      ));
+      if (!answeredCount) {
+        answers.appendChild(h('span', { class: 'acc-muted small', text: '未作答' }));
+      }
+      list.appendChild(h('div', { class: 'response-card' }, head, answers));
     });
-    table.appendChild(tbody);
-    wrap.appendChild(table);
+    wrap.appendChild(list);
   }
 
   $('survey-select').addEventListener('change', function () {

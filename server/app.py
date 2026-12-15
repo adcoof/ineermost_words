@@ -1631,6 +1631,104 @@ class Api:
             raise ApiError(404, "not_found", "用户不存在")
         return self._admin_user_row(row)
 
+    def admin_user_usage(self, user_id, query):
+        """用户详情里的具体使用情况：汇总、近 N 天每日时长、最近会话与版本分布。"""
+        try:
+            days = max(1, min(int((query.get("days") or ["14"])[0]), 365))
+        except ValueError:
+            raise ApiError(400, "invalid_field", "days 需为整数")
+        now = now_ts()
+        cutoff = now - days * 86400
+        with self.state.db() as conn:
+            user = conn.execute("SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
+            if user is None:
+                raise ApiError(404, "not_found", "用户不存在")
+            summary = conn.execute(
+                "SELECT COUNT(*) AS sessions, COALESCE(SUM(duration_seconds), 0) AS duration, "
+                "MIN(started_at) AS first_used_at, MAX(last_seen_at) AS last_used_at, "
+                "COUNT(DISTINCT install_id) AS installs, "
+                "COUNT(DISTINCT CASE WHEN ip IS NOT NULL AND ip != '' THEN ip END) AS ip_count "
+                "FROM usage_sessions WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+            active_days = conn.execute(
+                "SELECT COUNT(DISTINCT date(last_seen_at, 'unixepoch', '+8 hours')) AS c "
+                "FROM usage_sessions WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()["c"]
+            last_row = conn.execute(
+                "SELECT ip FROM usage_sessions WHERE user_id = ? AND ip IS NOT NULL AND ip != '' "
+                "ORDER BY last_seen_at DESC LIMIT 1",
+                (user_id,),
+            ).fetchone()
+            range_row = conn.execute(
+                "SELECT COUNT(*) AS sessions, COALESCE(SUM(duration_seconds), 0) AS duration "
+                "FROM usage_sessions WHERE user_id = ? AND last_seen_at >= ?",
+                (user_id, cutoff),
+            ).fetchone()
+            today_cn = datetime.now(CN_TZ).date()
+            daily = []
+            for i in range(days - 1, -1, -1):
+                day = today_cn - timedelta(days=i)
+                start = int(datetime(day.year, day.month, day.day, tzinfo=CN_TZ).timestamp())
+                end = start + 86400
+                d = conn.execute(
+                    "SELECT COUNT(*) AS sessions, COALESCE(SUM(duration_seconds), 0) AS duration "
+                    "FROM usage_sessions WHERE user_id = ? AND last_seen_at >= ? AND last_seen_at < ?",
+                    (user_id, start, end),
+                ).fetchone()
+                daily.append({
+                    "date": day.isoformat(),
+                    "sessions": d["sessions"],
+                    "duration_seconds": d["duration"],
+                })
+            recent = conn.execute(
+                "SELECT * FROM usage_sessions WHERE user_id = ? ORDER BY last_seen_at DESC LIMIT 20",
+                (user_id,),
+            ).fetchall()
+            versions = conn.execute(
+                "SELECT COALESCE(NULLIF(app_version, ''), '未知') AS version, COUNT(*) AS sessions, "
+                "COALESCE(SUM(duration_seconds), 0) AS duration FROM usage_sessions WHERE user_id = ? "
+                "GROUP BY version ORDER BY sessions DESC LIMIT 5",
+                (user_id,),
+            ).fetchall()
+        sessions = summary["sessions"] or 0
+        duration = summary["duration"] or 0
+        return {
+            "user_id": user_id,
+            "range_days": days,
+            "summary": {
+                "sessions": sessions,
+                "duration_seconds": duration,
+                "avg_session_seconds": int(round(duration / sessions)) if sessions else 0,
+                "active_days": active_days,
+                "first_used_at": summary["first_used_at"],
+                "last_used_at": summary["last_used_at"],
+                "installs": summary["installs"] or 0,
+                "ip_count": summary["ip_count"] or 0,
+                "last_ip": last_row["ip"] if last_row else None,
+                "range_sessions": range_row["sessions"] or 0,
+                "range_duration_seconds": range_row["duration"] or 0,
+            },
+            "daily": daily,
+            "recent_sessions": [{
+                "id": r["id"],
+                "install_id": r["install_id"],
+                "started_at": r["started_at"],
+                "last_seen_at": r["last_seen_at"],
+                "ended_at": r["ended_at"],
+                "duration_seconds": r["duration_seconds"],
+                "ip": r["ip"],
+                "app_version": r["app_version"],
+                "platform": r["platform"],
+            } for r in recent],
+            "versions": [{
+                "version": v["version"],
+                "sessions": v["sessions"],
+                "duration_seconds": v["duration"],
+            } for v in versions],
+        }
+
     def admin_user_action(self, actor, user_id, action, query):
         """管理员操作，语义对齐 youdazi AdminController / AdminService。"""
         actor_role = actor["role"] or 0
@@ -1785,6 +1883,7 @@ class Handler(BaseHTTPRequestHandler):
             m_admin_user_action = re.fullmatch(
                 r"/api/v1/admin/users/(\d+)/(ban|unban|mute|unmute|set-admin|remove-admin|delete)", path
             )
+            m_admin_user_usage = re.fullmatch(r"/api/v1/admin/users/(\d+)/usage", path)
             m_admin_user = re.fullmatch(r"/api/v1/admin/users/(\d+)", path)
 
             if method == "GET" and path == "/api/v1/health":
@@ -1839,6 +1938,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = api.admin_overview(query)
             elif method == "GET" and path == "/api/v1/admin/users":
                 result = api.admin_users(query)
+            elif m_admin_user_usage and method == "GET":
+                result = api.admin_user_usage(int(m_admin_user_usage.group(1)), query)
             elif m_admin_user and method == "GET":
                 result = api.admin_user_detail(int(m_admin_user.group(1)))
             elif m_admin_user_action and method == "POST":
