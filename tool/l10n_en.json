@@ -745,5 +745,10 @@
   "云端角色卡已被更新（可能是网页端或其他设备）。覆盖云端将把当前本地版本写入云端；取消后可到「云端角色卡」页更新本地或稍后重试。": "This cloud card was updated elsewhere (perhaps the web editor or another device). Overwrite will replace the cloud version with your local one; cancel to update locally from the Cloud Cards page or retry later.",
   "覆盖云端": "Overwrite Cloud",
   "已覆盖云端角色卡（修订 {n}）": "Overwrote cloud card (revision {n})",
-  "上传失败：{e}": "Upload failed: {e}"
+  "上传失败：{e}": "Upload failed: {e}",
+  "我知道了": "Got it",
+  "通知": "Notice",
+  "重要": "Important",
+  "维护": "Maintenance",
+  "删除选中的 {n} 条内容？": "Delete {n} selected entries?"
 }

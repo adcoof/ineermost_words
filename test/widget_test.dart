@@ -75,6 +75,14 @@ class _FakeServerClient implements ServerClient {
     String platform = 'android',
   }) async {}
 
+  List<Map<String, dynamic>> announcementsResult = const [];
+
+  @override
+  Future<List<Map<String, dynamic>>> announcements({
+    String? platform,
+    String? version,
+  }) async => announcementsResult;
+
   @override
   Future<List<Map<String, dynamic>>> listCharacters(String token) async =>
       const [];
@@ -171,6 +179,72 @@ void main() {
 
     // 卸载树并排空 Drift 查询流关闭时调度的 0ms 清理定时器，
     // 否则 flutter_test 会因 "Timer is still pending" 失败。
+    await tester.pumpWidget(
+      ProviderScope(overrides: overrides, child: const SizedBox()),
+    );
+    await tester.pump(const Duration(milliseconds: 1));
+    await db.close();
+  });
+
+  testWidgets('启动时拉取并展示服务端公告，关闭后记录已读', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final fake = _FakeServerClient()
+      ..announcementsResult = [
+        {
+          'id': 5,
+          'title': 'v2.4.0更新公告',
+          'body': '请前往官网下载最新版 APK',
+          'level': 'important',
+          'pinned': true,
+        },
+      ];
+    final overrides = [
+      appDatabaseProvider.overrideWithValue(db),
+      serverClientProvider.overrideWithValue(fake),
+    ];
+    final repo = AppSettingsRepository(db);
+    await repo.setServerToken('fake-token');
+    await repo.setServerUserJson(
+      jsonEncode({
+        'id': 1,
+        'username': 'tester',
+        'nickname': 'tester',
+        'email': 'tester@example.com',
+        'role': 0,
+      }),
+    );
+    await repo.setAppLanguage(AppLanguage.zh);
+    await repo.snoozeStarAnnouncement(
+      DateTime.now().add(const Duration(days: 7)),
+    );
+    // 跳过依赖 path_provider 的默认角色/贴纸种子。
+    await db.customStatement(
+      "INSERT OR REPLACE INTO settings (key, value) VALUES ('default_character_yui_seeded', '1')",
+    );
+    await db.customStatement(
+      "INSERT OR REPLACE INTO settings (key, value) VALUES ('default_stickers_yui_seeded_v2', '1')",
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(overrides: overrides, child: const AiRoleplayApp()),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 30 && find.text('心语公告').evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    expect(find.text('心语公告'), findsOneWidget);
+    expect(find.text('v2.4.0更新公告'), findsOneWidget);
+    expect(find.text('请前往官网下载最新版 APK'), findsOneWidget);
+    expect(await repo.announcementSeen(5), isFalse);
+
+    await tester.tap(find.text('我知道了'));
+    await tester.pumpAndSettle();
+    expect(find.text('v2.4.0更新公告'), findsNothing);
+    expect(await repo.announcementSeen(5), isTrue);
+
     await tester.pumpWidget(
       ProviderScope(overrides: overrides, child: const SizedBox()),
     );

@@ -44,6 +44,9 @@ const kDefaultUserName = '用户';
 /// 启动公告「七天内不再提示」截止时间（epoch millis）。
 const kStarAnnouncementSnoozeKey = 'star_announcement_snooze_until';
 
+/// 服务端公告已读标记前缀（v2.4.1）：`announcement_seen_<id>` = '1'。
+const kAnnouncementSeenPrefix = 'announcement_seen_';
+
 /// App 语言：system | zh | en。
 const kAppLanguageSetting = 'app_language';
 
@@ -292,6 +295,13 @@ class AppSettingsRepository {
       db.settings,
     )..where((t) => t.key.equals(kStarAnnouncementSnoozeKey))).go();
   }
+
+  /// 服务端公告是否已读（v2.4.1）。
+  Future<bool> announcementSeen(int id) async =>
+      (await _kvGet('$kAnnouncementSeenPrefix$id')) == '1';
+
+  Future<void> markAnnouncementSeen(int id) =>
+      _kvSet('$kAnnouncementSeenPrefix$id', '1');
 
   // ---------- 官方服务器：账号 / 安装 ID / 问卷本地标记 ----------
 

@@ -755,4 +755,9 @@ const Map<String, String> kEnglishText = {
   "覆盖云端": "Overwrite Cloud",
   "已覆盖云端角色卡（修订 {n}）": "Overwrote cloud card (revision {n})",
   "上传失败：{e}": "Upload failed: {e}",
+  "我知道了": "Got it",
+  "通知": "Notice",
+  "重要": "Important",
+  "维护": "Maintenance",
+  "删除选中的 {n} 条内容？": "Delete {n} selected entries?",
 };

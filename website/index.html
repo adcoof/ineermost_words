@@ -88,7 +88,7 @@
         <div class="hero__cta">
           <a class="btn btn--primary btn--lg" href="/dl/gitee" rel="noopener">
             <svg class="ico" aria-hidden="true"><use href="#i-android"/></svg>
-            <span>下载 APK · v2.4.0</span>
+            <span>下载 APK · v2.4.1</span>
             <small>Gitee 国内</small>
           </a>
           <a class="btn btn--ghost btn--lg" href="/dl/github" rel="noopener">
@@ -97,7 +97,7 @@
             <small>海外源</small>
           </a>
         </div>
-        <p class="hero__hint">国内外均已发布 v2.4.0；国内网络建议走 Gitee，下载前需先注册 / 登录账号。</p>
+        <p class="hero__hint">国内外均已发布 v2.4.1；国内网络建议走 Gitee，下载前需先注册 / 登录账号。</p>
         <ul class="hero__meta">
           <li>约 84.9 MB</li>
           <li>Android 7.0+</li>
@@ -305,7 +305,7 @@
         <li class="step reveal">
           <span class="step__num">01</span>
           <h3>安装 APK</h3>
-          <p>从 GitHub 或 Gitee 下载 v2.4.0 的 <code>app-release.apk</code> 并登录心语账号；升级时直接覆盖安装，会话、角色、记忆全部保留。</p>
+          <p>从 GitHub 或 Gitee 下载 v2.4.1 的 <code>app-release.apk</code> 并登录心语账号；升级时直接覆盖安装，会话、角色、记忆全部保留。</p>
         </li>
         <li class="step reveal">
           <span class="step__num">02</span>
@@ -337,7 +337,7 @@
       <header class="sec-head reveal">
         <p class="eyebrow"><span class="dot"></span>下载</p>
         <h2>选一个离你更近的源</h2>
-        <p class="sec-head__sub">同一份 v2.4.0 安装包，两个仓库同步发布。</p>
+        <p class="sec-head__sub">同一份 v2.4.1 安装包，两个仓库同步发布。</p>
       </header>
 
       <div class="dl">
@@ -348,7 +348,7 @@
               <h3>Gitee <span class="tag-pick">国内推荐</span></h3>
               <p>国内源 · 下载更快</p>
             </div>
-            <span class="dl__badge">v2.4.0</span>
+            <span class="dl__badge">v2.4.1</span>
           </div>
           <dl class="dl__spec">
             <div><dt>安装包</dt><dd>app-release.apk</dd></div>
@@ -373,7 +373,7 @@
               <h3>GitHub</h3>
               <p>主仓库 · 完整更新日志</p>
             </div>
-            <span class="dl__badge">v2.4.0</span>
+            <span class="dl__badge">v2.4.1</span>
           </div>
           <dl class="dl__spec">
             <div><dt>安装包</dt><dd>app-release.apk</dd></div>
@@ -410,12 +410,28 @@
     <div class="wrap">
       <header class="sec-head reveal">
         <p class="eyebrow"><span class="dot"></span>更新日志</p>
-        <h2>v2.4.0 <span class="grad">批量操作、角色卡编辑器与云端同步</span></h2>
-        <p class="sec-head__sub">2026-12-18 发布 · 记忆/消息批量删除 / 回复条数与长度 / 网页角色卡编辑器 / 云端角色卡 · schema v22。</p>
+        <h2>v2.4.1 <span class="grad">服务端公告推送与记忆批量删除修复</span></h2>
+        <p class="sec-head__sub">2026-12-18 发布 · App 拉取并展示后台公告 / 角色记忆逐条勾选删除 · schema v22。</p>
       </header>
 
       <div class="log">
         <article class="log__card reveal" style="margin-bottom:16px">
+          <p class="sec-head__sub" style="margin:0 0 10px"><strong>v2.4.1 · 服务端公告推送与记忆批量删除修复</strong></p>
+          <ul class="log__list">
+            <li><strong>后台公告送达</strong>：App 启动后按平台与版本拉取服务端公告，展示未读公告（标题、正文、级别与置顶），点击「我知道了」后按公告 id 记录已读；离线或接口不可达时静默跳过。</li>
+            <li><strong>角色记忆批量删除修复</strong>：修复无小标题记忆文档整篇只显示一个勾选框的问题；现在按行独立勾选（长期记忆仍按条勾选），支持多选、全选与确认后逐条删除，其余内容逐字保留。</li>
+            <li><strong>版本信息</strong>：`2.4.1+20`；schema v22 不变，覆盖安装即可保留全部本地数据。</li>
+          </ul>
+          <div class="log__foot">
+            <span>测试用例 581 项，<code>flutter analyze</code> 无告警。</span>
+            <a class="link" href="https://github.com/adcoof/ineermost_words/releases" rel="noopener">全部版本<svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          </div>
+          <p class="sec-head__sub" style="margin-top:18px">
+            上一版 v2.4.0：记忆与消息批量删除、回复条数与长度自定义、网页端角色卡编辑器与云端角色卡同步；schema v22；578 项测试。
+          </p>
+        </article>
+
+        <article class="log__card reveal">
           <p class="sec-head__sub" style="margin:0 0 10px"><strong>v2.4.0 · 批量操作、角色卡编辑器与云端同步</strong></p>
           <ul class="log__list">
             <li><strong>记忆批量删除</strong>：角色记忆三个页签支持多选、全选、按节批量删除与清空全部记忆；后台摘要器与清空操作做代数校验，避免已删记忆被写回。</li>
@@ -529,7 +545,7 @@
       <img class="cta__icon" src="assets/img/icon-192.png" alt="" width="88" height="88" loading="lazy" decoding="async">
       <div class="cta__copy">
         <h2>今晚，就和一个会记得你的人说说话。</h2>
-        <p>v2.4.0 · 约 84.9 MB · Android 7.0+</p>
+        <p>v2.4.1 · 约 84.9 MB · Android 7.0+</p>
       </div>
       <div class="cta__actions">
         <a class="btn btn--primary btn--lg" href="/dl/gitee" rel="noopener">

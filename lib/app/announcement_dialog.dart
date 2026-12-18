@@ -22,6 +22,132 @@ const String kQqGroupNumber = '1137573932';
 Future<bool> shouldShowStarAnnouncement(AppSettingsRepository repo) async =>
     !await repo.starAnnouncementSnoozed();
 
+/// 服务端公告条目（v2.4.1）。
+class ServerAnnouncement {
+  final int id;
+  final String title;
+  final String body;
+  final String level;
+  final bool pinned;
+
+  const ServerAnnouncement({
+    required this.id,
+    required this.title,
+    required this.body,
+    this.level = 'info',
+    this.pinned = false,
+  });
+
+  static ServerAnnouncement? tryParse(Map<String, dynamic> json) {
+    final id = json['id'];
+    final title = '${json['title'] ?? ''}'.trim();
+    final body = '${json['body'] ?? ''}'.trim();
+    if (id is! int || id <= 0 || title.isEmpty || body.isEmpty) return null;
+    return ServerAnnouncement(
+      id: id,
+      title: title,
+      body: body,
+      level: '${json['level'] ?? 'info'}',
+      pinned: json['pinned'] == true,
+    );
+  }
+}
+
+String _levelLabel(String level) => switch (level) {
+  'important' => tr('重要'),
+  'maintenance' => tr('维护'),
+  _ => tr('通知'),
+};
+
+Color _levelColor(ColorScheme scheme, String level) => switch (level) {
+  'important' => scheme.error,
+  'maintenance' => Colors.orange,
+  _ => scheme.primary,
+};
+
+/// 服务端公告弹窗：显示未读公告，点击「我知道了」后由调用方记录已读。
+class ServerAnnouncementDialog extends StatelessWidget {
+  final List<ServerAnnouncement> announcements;
+
+  const ServerAnnouncementDialog({super.key, required this.announcements});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      icon: Icon(Icons.campaign_outlined, color: scheme.primary),
+      title: const AppText('心语公告'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < announcements.length; i++) ...[
+              if (i > 0) const Divider(height: 24),
+              Builder(
+                builder: (context) {
+                  final a = announcements[i];
+                  final color = _levelColor(scheme, a.level);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: color.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              _levelLabel(a.level),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: color,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (a.pinned) ...[
+                            const SizedBox(width: 6),
+                            Icon(Icons.push_pin, size: 13, color: color),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      AppText(
+                        a.title,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      SelectableText(
+                        a.body,
+                        style: const TextStyle(fontSize: 14, height: 1.5),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const AppText('我知道了'),
+        ),
+      ],
+    );
+  }
+}
+
 class StarAnnouncementDialog extends ConsumerStatefulWidget {
   const StarAnnouncementDialog({super.key});
 

@@ -105,6 +105,67 @@ List<DocSection> parseDocSections(String doc) => [
   for (final s in parseDocSectionSpans(doc)) (heading: s.heading, body: s.body),
 ];
 
+/// 文档中的一行及其原始区间（v2.4.1 修复）：记忆文档通常没有小标题，
+/// 每一行就是一条记忆；按行提供可选条目，避免整篇只有一个勾选框。
+class DocLineSpan {
+  final int start;
+  final int end;
+  final String text;
+  final bool isHeading;
+  final int? entryIndex;
+
+  const DocLineSpan({
+    required this.start,
+    required this.end,
+    required this.text,
+    required this.isHeading,
+    required this.entryIndex,
+  });
+}
+
+/// 按行解析文档；非空且非标题行分配 entryIndex（从 0 递增）。
+List<DocLineSpan> parseDocLines(String doc) {
+  final lines = <DocLineSpan>[];
+  if (doc.isEmpty) return lines;
+  var pos = 0;
+  var entry = 0;
+  while (pos < doc.length) {
+    final nl = doc.indexOf('\n', pos);
+    final lineEnd = nl == -1 ? doc.length : nl;
+    final next = nl == -1 ? doc.length : nl + 1;
+    final text = doc.substring(pos, lineEnd);
+    final isHeading = _headingOfLine(text) != null;
+    final isEmpty = text.trim().isEmpty;
+    lines.add(
+      DocLineSpan(
+        start: pos,
+        end: next,
+        text: text,
+        isHeading: isHeading,
+        entryIndex: (!isHeading && !isEmpty) ? entry++ : null,
+      ),
+    );
+    pos = next;
+  }
+  return lines;
+}
+
+/// 删除指定 entryIndex 的文档行，其余内容逐字保留。
+String removeDocEntries(String doc, Iterable<int> entryIndices) {
+  final remove = entryIndices.toSet();
+  if (remove.isEmpty) return doc;
+  final spans =
+      parseDocLines(doc)
+          .where((l) => l.entryIndex != null && remove.contains(l.entryIndex))
+          .toList()
+        ..sort((a, b) => b.start.compareTo(a.start));
+  var out = doc;
+  for (final s in spans) {
+    out = out.replaceRange(s.start, s.end, '');
+  }
+  return out;
+}
+
 /// 删除指定下标的节，其余内容逐字保留。
 String removeDocSections(String doc, Iterable<int> indices) {
   final spans = parseDocSectionSpans(doc);
@@ -177,7 +238,7 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
   // 多选删除状态（v2.4 M1）：按当前页签独立选择，切换页签时清空。
   var _selecting = false;
   final Set<String> _selectedFactIds = <String>{};
-  final Set<int> _selectedSections = <int>{};
+  final Set<int> _selectedDocEntries = <int>{};
 
   @override
   void initState() {
@@ -221,29 +282,34 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
     _ => _memoryDoc,
   };
 
-  List<DocSectionSpan> get _currentSpans => switch (_tab) {
+  List<DocLineSpan> get _currentLines => switch (_tab) {
     1 => const [],
-    2 => parseDocSectionSpans(_userDoc),
-    _ => parseDocSectionSpans(_memoryDoc),
+    2 => parseDocLines(_userDoc),
+    _ => parseDocLines(_memoryDoc),
   };
 
+  List<int> get _currentEntryIndices => [
+    for (final line in _currentLines)
+      if (line.entryIndex != null) line.entryIndex!,
+  ];
+
   bool get _hasSelectableContent =>
-      _tab == 1 ? _facts.isNotEmpty : _currentSpans.isNotEmpty;
+      _tab == 1 ? _facts.isNotEmpty : _currentEntryIndices.isNotEmpty;
 
   int get _selectedCount =>
-      _tab == 1 ? _selectedFactIds.length : _selectedSections.length;
+      _tab == 1 ? _selectedFactIds.length : _selectedDocEntries.length;
 
   bool get _isAllSelected {
     if (_tab == 1) {
       return _facts.isNotEmpty && _selectedFactIds.length == _facts.length;
     }
-    final n = _currentSpans.length;
-    return n > 0 && _selectedSections.length == n;
+    final entries = _currentEntryIndices;
+    return entries.isNotEmpty && _selectedDocEntries.length == entries.length;
   }
 
   void _clearSelection() {
     _selectedFactIds.clear();
-    _selectedSections.clear();
+    _selectedDocEntries.clear();
   }
 
   void _exitSelection() {
@@ -254,13 +320,13 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
     });
   }
 
-  void _enterSelection({String? factId, int? sectionIndex}) {
+  void _enterSelection({String? factId, int? entryIndex}) {
     setState(() {
       _selecting = true;
       _clearSelection();
       if (_tab == 1 && factId != null) _selectedFactIds.add(factId);
-      if (_tab != 1 && sectionIndex != null) {
-        _selectedSections.add(sectionIndex);
+      if (_tab != 1 && entryIndex != null) {
+        _selectedDocEntries.add(entryIndex);
       }
     });
   }
@@ -274,9 +340,9 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
           ..clear()
           ..addAll(_facts.map((f) => f.id));
       } else {
-        _selectedSections
+        _selectedDocEntries
           ..clear()
-          ..addAll(List.generate(_currentSpans.length, (i) => i));
+          ..addAll(_currentEntryIndices);
       }
     });
   }
@@ -289,10 +355,10 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
     });
   }
 
-  void _toggleSectionSelection(int index) {
+  void _toggleDocEntrySelection(int entryIndex) {
     setState(() {
-      if (!_selectedSections.remove(index)) {
-        _selectedSections.add(index);
+      if (!_selectedDocEntries.remove(entryIndex)) {
+        _selectedDocEntries.add(entryIndex);
       }
     });
   }
@@ -378,7 +444,7 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
         title: Text(
           isFacts
               ? trArgs('删除选中的 {n} 条长期记忆？', {'n': '$count'})
-              : trArgs('删除选中的 {n} 节内容？', {'n': '$count'}),
+              : trArgs('删除选中的 {n} 条内容？', {'n': '$count'}),
         ),
         content: const AppText('删除后无法恢复。'),
         actions: [
@@ -402,7 +468,7 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
       );
     } else {
       final doc = _tab == 0 ? _memoryDoc : _userDoc;
-      final next = removeDocSections(doc, _selectedSections);
+      final next = removeDocEntries(doc, _selectedDocEntries);
       await repo.setMemoryDocs(
         widget.characterId,
         summary: _tab == 0 ? next : null,
@@ -637,12 +703,12 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
         key: _boundaryKey,
         child: _DocCard(
           title: _currentDocTitle,
-          sections: parseDocSectionSpans(doc),
+          lines: parseDocLines(doc),
           updatedAt: _tab == 0 ? _updatedAt : null,
           selecting: _selecting,
-          selectedIndices: _selectedSections,
-          onToggle: _toggleSectionSelection,
-          onLongPress: (i) => _enterSelection(sectionIndex: i),
+          selectedEntries: _selectedDocEntries,
+          onToggle: _toggleDocEntrySelection,
+          onLongPress: (i) => _enterSelection(entryIndex: i),
         ),
       ),
     );
@@ -798,24 +864,78 @@ class _FactsCard extends StatelessWidget {
 }
 
 /// 展示/导出共用的文档卡片：白底黑字（分享出去更清晰）。
+///
+/// v2.4.1：按行渲染并在选择模式下为每个非空条目提供独立勾选框
+/// （记忆文档通常没有小标题，整篇一段时此前只能选整块）。
 class _DocCard extends StatelessWidget {
   final String title;
-  final List<DocSectionSpan> sections;
+  final List<DocLineSpan> lines;
   final DateTime? updatedAt;
   final bool selecting;
-  final Set<int> selectedIndices;
+  final Set<int> selectedEntries;
   final void Function(int) onToggle;
   final void Function(int) onLongPress;
 
   const _DocCard({
     required this.title,
-    required this.sections,
+    required this.lines,
     required this.updatedAt,
     required this.selecting,
-    required this.selectedIndices,
+    required this.selectedEntries,
     required this.onToggle,
     required this.onLongPress,
   });
+
+  Widget _lineWidget(DocLineSpan line) {
+    if (line.isHeading) {
+      final heading = _headingOfLine(line.text) ?? line.text.trim();
+      if (heading.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 4),
+        child: Text(
+          heading,
+          style: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF3D3670),
+          ),
+        ),
+      );
+    }
+    if (line.text.trim().isEmpty) return const SizedBox(height: 8);
+    final idx = line.entryIndex;
+    if (idx == null) return const SizedBox.shrink();
+    return InkWell(
+      onTap: selecting ? () => onToggle(idx) : null,
+      onLongPress: selecting ? () => onToggle(idx) : () => onLongPress(idx),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (selecting)
+              Padding(
+                padding: const EdgeInsets.only(right: 2),
+                child: Checkbox(
+                  value: selectedEntries.contains(idx),
+                  onChanged: (_) => onToggle(idx),
+                ),
+              ),
+            Expanded(
+              child: Text(
+                line.text,
+                style: const TextStyle(
+                  fontSize: 14,
+                  height: 1.6,
+                  color: Color(0xFF2A2640),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -845,55 +965,7 @@ class _DocCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 12),
-          for (var i = 0; i < sections.length; i++)
-            InkWell(
-              onTap: selecting ? () => onToggle(i) : null,
-              onLongPress: selecting ? () => onToggle(i) : () => onLongPress(i),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (selecting)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 2),
-                        child: Checkbox(
-                          value: selectedIndices.contains(i),
-                          onChanged: (_) => onToggle(i),
-                        ),
-                      ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (sections[i].heading != null &&
-                              sections[i].heading!.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8, bottom: 4),
-                              child: Text(
-                                sections[i].heading!,
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF3D3670),
-                                ),
-                              ),
-                            ),
-                          Text(
-                            sections[i].body,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              height: 1.6,
-                              color: Color(0xFF2A2640),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          for (final line in lines) _lineWidget(line),
         ],
       ),
     );

@@ -68,10 +68,10 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 INSTALL_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{8,64}$")
 SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{8,64}$")
 PLATFORMS = {"android", "ios", "windows", "macos", "linux", "web", "other"}
-# 网页下载需登录后由后端返回真实地址（当前版本 v2.4.0）
+# 网页下载需登录后由后端返回真实地址（当前版本 v2.4.1）
 DOWNLOAD_LINKS = {
-    "github": "https://github.com/adcoof/ineermost_words/releases/download/v2.4.0/app-release.apk",
-    "gitee": "https://gitee.com/phantexdream/ineermost_words/releases/download/v2.4.0/app-release.apk",
+    "github": "https://github.com/adcoof/ineermost_words/releases/download/v2.4.1/app-release.apk",
+    "gitee": "https://gitee.com/phantexdream/ineermost_words/releases/download/v2.4.1/app-release.apk",
 }
 
 SCHEMA = """

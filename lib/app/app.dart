@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -106,7 +107,9 @@ class _MainShellState extends ConsumerState<_MainShell>
       return;
     }
     try {
-      final info = await PackageInfo.fromPlatform();
+      final info = await PackageInfo.fromPlatform().timeout(
+        const Duration(seconds: 2),
+      );
       _appVersion = '${info.version}+${info.buildNumber}';
     } catch (_) {
       _appVersion = null;
@@ -119,7 +122,46 @@ class _MainShellState extends ConsumerState<_MainShell>
     }
     _serverReady = true;
     await _startHeartbeatSession();
+    await _maybeShowServerAnnouncements();
     await _maybeShowServerSurvey();
+  }
+
+  /// 拉取服务端公告并展示未读条目（v2.4.1）；按公告 id 记录已读。
+  Future<void> _maybeShowServerAnnouncements() async {
+    if (!mounted) return;
+    final platform = defaultTargetPlatform == TargetPlatform.iOS
+        ? 'ios'
+        : 'android';
+    List<Map<String, dynamic>> raw;
+    try {
+      raw = await _serverClient.announcements(
+        platform: platform,
+        version: _appVersion,
+      );
+    } catch (_) {
+      return; // 离线或服务器不可达时静默跳过
+    }
+    final unread = <ServerAnnouncement>[];
+    for (final item in raw) {
+      final ann = ServerAnnouncement.tryParse(item);
+      if (ann == null) continue;
+      bool seen = false;
+      try {
+        seen = await _serverRepo.announcementSeen(ann.id);
+      } catch (_) {}
+      if (!seen) unread.add(ann);
+    }
+    if (unread.isEmpty || !mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ServerAnnouncementDialog(announcements: unread),
+    );
+    for (final ann in unread) {
+      try {
+        await _serverRepo.markAnnouncementSeen(ann.id);
+      } catch (_) {}
+    }
   }
 
   Future<void> _startHeartbeatSession() async {

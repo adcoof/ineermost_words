@@ -87,6 +87,7 @@
 
 ## Recent Updates
 
+- **v2.4.1**: the app now fetches and displays server announcements on launch (filtered by platform/version, read state tracked per announcement id); fixed character memory batch deletion for documents without headings so each line can be selected and removed independently; schema v22; 581 tests
 - **v2.4.0**: batch deletion for memories and messages; configurable reply count and length (global/character/conversation) with batch apply; web character card editor (login gate, local editing, cloud cards); opt-in cloud character cards with app sync (import/update/delete, reply setting conflict merge); schema v22; 578 tests
 - **v2.3.0**: official accounts and login gate, user survey and usage stats, download gate, sticker fixes; schema v20; 517 tests
 - **v2.2.1**: built-in character Yui now ships with 21 default stickers across 14 moods; new installs import them automatically and existing sticker sets are topped up without duplicates; schema v20; 516 tests

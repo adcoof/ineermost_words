@@ -54,6 +54,15 @@ void main() {
       const doc = '# A\na\n# B\nb';
       expect(removeDocSections(doc, [-1, 99]), doc);
     });
+
+    test('parseDocLines：无标题文档每行独立条目，删除保留其余行', () {
+      const doc = '【12-16】一条\n【12-16】二条\n\n# 标题\n三条';
+      final lines = parseDocLines(doc);
+      final entries = lines.where((l) => l.entryIndex != null).toList();
+      expect(entries.map((l) => l.text), ['【12-16】一条', '【12-16】二条', '三条']);
+      expect(removeDocEntries(doc, [1]), '【12-16】一条\n\n# 标题\n三条');
+      expect(removeDocEntries(doc, [0, 2]), '【12-16】二条\n\n# 标题\n');
+    });
   });
 
   testWidgets('三段切换：近期记忆 / 长期记忆 / TA眼中的你', (tester) async {
@@ -252,15 +261,66 @@ void main() {
 
     await tester.tap(find.text('删除 (1)'));
     await tester.pumpAndSettle();
-    expect(find.text('删除选中的 1 节内容？'), findsOneWidget);
+    expect(find.text('删除选中的 1 条内容？'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, '删除'));
     await tester.pumpAndSettle();
 
     final memory = await repo.getMemory('ch1');
-    expect(memory.summary, '# 近期\n今天去了关山\n\n**其他**\n第三段');
+    expect(memory.summary, '# 近期\n今天去了关山\n\n# 喜好\n\n**其他**\n第三段');
     expect(memory.userSummary, '**画像**\n旧画像');
     expect(find.text('第三段'), findsOneWidget);
     expect(find.text('喜欢草莓'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await db.close();
+  });
+
+  testWidgets('无标题记忆文档：每行独立勾选并批量删除（v2.4.1 修复）', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final repo = CharacterRepository(db);
+    await repo.save(
+      Character(
+        id: 'ch1',
+        name: '羽伊',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      ),
+    );
+    const original = '【12-16】第一条记忆\n【12-16】第二条记忆\n【12-16】第三条记忆';
+    await repo.setMemory(
+      'ch1',
+      summary: original,
+      updatedAt: DateTime(2026, 1, 3),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: const MaterialApp(
+          home: CharacterMemoryPage(characterId: 'ch1', characterName: '羽伊'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.checklist));
+    await tester.pumpAndSettle();
+    expect(find.byType(Checkbox), findsNWidgets(3));
+
+    await tester.tap(find.text('【12-16】第二条记忆'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 1 项'), findsOneWidget);
+    await tester.tap(find.text('删除 (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除选中的 1 条内容？'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
+    await tester.pumpAndSettle();
+
+    final memory = await repo.getMemory('ch1');
+    expect(memory.summary, '【12-16】第一条记忆\n【12-16】第三条记忆');
+    expect(find.text('【12-16】第一条记忆'), findsOneWidget);
+    expect(find.text('【12-16】第二条记忆'), findsNothing);
+    expect(find.text('【12-16】第三条记忆'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await db.close();

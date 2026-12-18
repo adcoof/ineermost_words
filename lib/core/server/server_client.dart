@@ -192,6 +192,35 @@ class ServerClient {
     }
   }
 
+  /// 拉取当前生效的官方公告（公开接口，按平台/版本过滤）。
+  Future<List<Map<String, dynamic>>> announcements({
+    String? platform,
+    String? version,
+  }) async {
+    try {
+      final query = <String, dynamic>{
+        if (platform != null && platform.isNotEmpty) 'platform': platform,
+        if (version != null && version.isNotEmpty) 'version': version,
+      };
+      final res = await _dio.get<dynamic>(
+        '/announcements',
+        queryParameters: query,
+      );
+      final data = _asMap(res.data);
+      final raw = data['announcements'];
+      if (raw is! List) return const [];
+      return [
+        for (final item in raw)
+          if (item is Map) Map<String, dynamic>.from(item),
+      ];
+    } on DioException catch (e) {
+      throw ServerApiException(
+        _extractMessage(e),
+        status: e.response?.statusCode,
+      );
+    }
+  }
+
   /// 获取当前问卷（无生效问卷返回 null）。
   Future<Map<String, dynamic>?> activeSurvey({
     String? token,
