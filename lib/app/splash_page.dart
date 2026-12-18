@@ -6,6 +6,7 @@ library;
 import 'package:ai_roleplay_chat/l10n/app_text.dart';
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -28,27 +29,13 @@ class SplashPage extends StatefulWidget {
   State<SplashPage> createState() => _SplashPageState();
 }
 
-class _SplashPageState extends State<SplashPage>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _fade;
-  late final Animation<double> _scale;
+class _SplashPageState extends State<SplashPage> {
   Timer? _timer;
   bool _navigated = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    );
-    _fade = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
-    _scale = Tween<double>(
-      begin: 0.88,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
-    _controller.forward();
     _timer = Timer(widget.duration, _go);
   }
 
@@ -62,12 +49,15 @@ class _SplashPageState extends State<SplashPage>
   @override
   void dispose() {
     _timer?.cancel();
-    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    // 立绘按屏幕高度自适应放大（约屏高一半，最大 420dp），窄屏按 78% 宽收敛。
+    final screen = MediaQuery.sizeOf(context);
+    final artHeight = (screen.height * 0.5).clamp(260.0, 420.0).toDouble();
+    final artWidth = math.min(artHeight * 2 / 3, screen.width * 0.78);
     return Scaffold(
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -82,89 +72,83 @@ class _SplashPageState extends State<SplashPage>
             ),
           ),
           child: SafeArea(
-            child: FadeTransition(
-              opacity: _fade,
-              child: Column(
-                children: [
-                  const Spacer(flex: 3),
-                  // 角色立绘 + 霓虹光晕（2:3 竖图）。
-                  ScaleTransition(
-                    scale: _scale,
-                    child: Container(
-                      width: 176,
-                      height: 264,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(28),
-                        boxShadow: [
-                          BoxShadow(
-                            color: BrandColors.violet.withValues(alpha: 0.45),
-                            blurRadius: 48,
-                            spreadRadius: 4,
-                          ),
-                        ],
+            child: Column(
+              children: [
+                const Spacer(flex: 3),
+                // 角色立绘 + 霓虹光晕（2:3 竖图，静态展示不闪烁）。
+                Container(
+                  width: artWidth,
+                  height: artHeight,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(28),
+                    boxShadow: [
+                      BoxShadow(
+                        color: BrandColors.violet.withValues(alpha: 0.45),
+                        blurRadius: 56,
+                        spreadRadius: 6,
                       ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(28),
-                        child: Image.asset(
-                          'assets/branding/splash_character.png',
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) =>
-                              const Icon(Icons.favorite, size: 96),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(28),
+                    child: Image.asset(
+                      'assets/branding/splash_character.png',
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) =>
+                          const Icon(Icons.favorite, size: 96),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 28),
+                const AppText(
+                  '心语',
+                  style: TextStyle(
+                    fontSize: 40,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 10,
+                    color: BrandColors.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                AppText(
+                  '让每一次对话，都怦然心动',
+                  style: TextStyle(
+                    fontSize: 14,
+                    letterSpacing: 4,
+                    color: BrandColors.cyan.withValues(alpha: 0.9),
+                  ),
+                ),
+                const Spacer(flex: 4),
+                // 底部署名：工作室 + logo。
+                Opacity(
+                  opacity: 0.85,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Image.asset(
+                        'assets/branding/sigborn_logo.png',
+                        width: 34,
+                        height: 34,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.bolt,
+                          size: 20,
+                          color: BrandColors.muted,
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  const AppText(
-                    '心语',
-                    style: TextStyle(
-                      fontSize: 40,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 10,
-                      color: BrandColors.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  AppText(
-                    '让每一次对话，都怦然心动',
-                    style: TextStyle(
-                      fontSize: 14,
-                      letterSpacing: 4,
-                      color: BrandColors.cyan.withValues(alpha: 0.9),
-                    ),
-                  ),
-                  const Spacer(flex: 4),
-                  // 底部署名：工作室 + logo。
-                  Opacity(
-                    opacity: 0.85,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Image.asset(
-                          'assets/branding/sigborn_logo.png',
-                          width: 34,
-                          height: 34,
-                          errorBuilder: (_, _, _) => const Icon(
-                            Icons.bolt,
-                            size: 20,
-                            color: BrandColors.muted,
-                          ),
+                      const SizedBox(width: 8),
+                      const AppText(
+                        '由奇点重现工作室制作',
+                        style: TextStyle(
+                          fontSize: 12,
+                          letterSpacing: 2,
+                          color: BrandColors.muted,
                         ),
-                        const SizedBox(width: 8),
-                        const AppText(
-                          '由奇点重现工作室制作',
-                          style: TextStyle(
-                            fontSize: 12,
-                            letterSpacing: 2,
-                            color: BrandColors.muted,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 24),
-                ],
-              ),
+                ),
+                const SizedBox(height: 24),
+              ],
             ),
           ),
         ),
