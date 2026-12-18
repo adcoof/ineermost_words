@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>心语 · ineermostwords — 让每一次对话，都怦然心动</title>
-<meta name="description" content="心语（ineermostwords）是一款开源的安卓 AI 角色扮演聊天应用：2–3 人多角色群聊、中英双语界面、完整角色档案与 SillyTavern V1/V2/V3 角色卡导入导出，跨会话记忆、Live2D 桌宠、双向语音，以及 AI 角色工坊。自备 API，数据默认留在本地；可选登录后主动上传角色卡到云端。">
+<meta name="description" content="心语（ineermostwords）是一款开源的安卓 AI 角色扮演聊天应用：v2.4 新增网页角色卡编辑器与可选云端角色卡同步、记忆和消息批量删除、角色回复条数与长度自定义；并支持 2–3 人群聊、中英双语、SillyTavern V1/V2/V3 角色卡、跨会话记忆、Live2D 桌宠、双向语音与 AI 角色工坊。自备 API，数据默认留在本地；云端仅保存你主动上传的角色卡。">
 <meta name="theme-color" content="#07060F">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="心语 · ineermostwords">
 <meta property="og:title" content="心语 · ineermostwords — 让每一次对话，都怦然心动">
-<meta property="og:description" content="开源安卓 AI 角色扮演聊天应用：多角色群聊、中英双语、完整角色档案、SillyTavern 角色卡导入导出、跨会话记忆、Live2D 桌宠、双向语音与 AI 角色工坊。自备 API，数据默认留在本地；可选择主动上传角色卡到云端。">
+<meta property="og:description" content="开源安卓 AI 角色扮演聊天应用：网页角色卡编辑器、可选云端角色卡同步、记忆与消息批量删除、回复条数与长度自定义，以及多角色群聊、中英双语、SillyTavern 角色卡、跨会话记忆、Live2D 桌宠、双向语音与 AI 角色工坊。自备 API，数据默认留在本地；云端仅保存你主动上传的角色卡。">
 <meta property="og:image" content="https://ineermostwords.sigborn.xyz/assets/img/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -83,7 +83,7 @@
         <p class="hero__en">ineermostwords</p>
         <p class="hero__tagline">让每一次对话，都怦然心动。</p>
         <p class="hero__lead">
-          自带 API 的 AI 角色扮演应用：导入或创作你的角色卡，让 TA 记住你们聊过的每一次心跳。2–3 人同群聊天，桌宠会随情绪动起来，也会开口说话。<br>现在支持中文 / English 界面，并内置角色「羽伊」，开箱就能开始第一句对话。
+          自带 API 的 AI 角色扮演应用：导入或创作你的角色卡，让 TA 记住你们聊过的每一次心跳。<br><strong>v2.4 新功能</strong>：浏览器里的<strong>角色卡编辑器</strong>、可选<strong>云端角色卡同步</strong>、<strong>记忆与消息批量删除</strong>，以及可自由调节的<strong>回复条数与长度</strong>——让每一次对话都按你的节奏来。
         </p>
         <div class="hero__cta">
           <a class="btn btn--primary btn--lg" href="/dl/gitee" rel="noopener">
@@ -97,12 +97,12 @@
             <small>海外源</small>
           </a>
         </div>
-        <p class="hero__hint">国内网络建议走 Gitee，速度更快、更稳定；下载前需先注册 / 登录账号。</p>
+        <p class="hero__hint">国内外均已发布 v2.4.0；国内网络建议走 Gitee，下载前需先注册 / 登录账号。</p>
         <ul class="hero__meta">
-          <li>约 84.4 MB</li>
+          <li>约 84.9 MB</li>
           <li>Android 7.0+</li>
           <li>木兰宽松许可证 v2</li>
-          <li>数据只在本机</li>
+          <li>数据默认本机</li>
         </ul>
       </div>
 
@@ -116,7 +116,7 @@
         </div>
         <span class="chip chip--a"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg>多人群聊</span>
         <span class="chip chip--b"><svg class="ico" aria-hidden="true"><use href="#i-paw"/></svg>Live2D 桌宠</span>
-        <span class="chip chip--c"><svg class="ico" aria-hidden="true"><use href="#i-code"/></svg>中英双语</span>
+        <span class="chip chip--c"><svg class="ico" aria-hidden="true"><use href="#i-code"/></svg>网页角色卡编辑器</span>
         <div class="bubble bubble--ai">
           <span class="bubble__name">羽伊</span>
           你回来啦。……才、才不是特意等你，只是刚好在窗边站了一会儿。
@@ -137,12 +137,38 @@
 
       <div class="bento">
         <article class="card card--wide reveal">
+          <span class="card__ico"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg></span>
+          <h3>网页角色卡编辑器与云端同步 <span class="grad">v2.4 新</span></h3>
+          <p>登录后直接在浏览器打开 <a href="/editor/">角色卡编辑器</a>：导入 SillyTavern V1/V2/V3 JSON 或 PNG，编辑基础信息、完整档案、世界书、回复设置与立绘裁剪，再导出 V2/V3 JSON 或 PNG。也可以把角色卡上传到云端，在 App 里导入或更新本地角色。</p>
+          <ul class="ticks">
+            <li>本地草稿按账号隔离保存在浏览器，退出登录自动清除</li>
+            <li>云端角色卡仅本人可读写、可随时删除；对话、记忆与 API Key 不会上传</li>
+            <li>App 与云端双向同步：导入为新角色、更新本地角色、回复设置冲突按维度选择</li>
+          </ul>
+        </article>
+
+        <article class="card reveal">
+          <span class="card__ico"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg></span>
+          <h3>回复条数与长度自定义 <span class="grad">v2.4 新</span></h3>
+          <p>每轮回复条数 1–8 条、每条长度 20–500 字（预设 30 / 80 / 150 字）都可以自由调节，支持全局默认、角色单独配置、单会话覆盖，角色列表还能多选批量应用。</p>
+          <p class="card__note">设置随角色卡导出/导入与云端同步；条数为 1 时只发一条消息，不再出现分隔符。</p>
+        </article>
+
+        <article class="card reveal">
+          <span class="card__ico"><svg class="ico" aria-hidden="true"><use href="#i-brain"/></svg></span>
+          <h3>记忆与消息批量删除 <span class="grad">v2.4 新</span></h3>
+          <p>角色记忆页支持多选、全选、按节批量删除与一键清空全部记忆；聊天页可多选消息批量删除，告别逐条长按。后台摘要器做了并发保护，已删除的记忆不会被旧整理结果写回。</p>
+          <p class="card__note">删除前均有确认提示；聊天删除不影响已生成的记忆。</p>
+        </article>
+
+        <article class="card card--wide reveal">
           <span class="card__ico"><svg class="ico" aria-hidden="true"><use href="#i-brain"/></svg></span>
           <h3>跨会话记忆</h3>
           <p>同一角色的不同会话共享记忆：近期对话直接注入提示词，更早的历史由模型浓缩成第一人称记忆摘要。换一个会话，关系不会重置。</p>
           <ul class="ticks">
-            <li>记忆文档：分节整理，随时翻阅</li>
+            <li>记忆文档：分节整理，随时翻阅，支持批量删除与清空</li>
             <li>「TA 眼中的你」人物画像</li>
+            <li>长期事实时间线，按话题按需召回</li>
             <li>导出 PNG / Word 分享</li>
           </ul>
         </article>
@@ -189,7 +215,7 @@
         <article class="card reveal">
           <span class="card__ico"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg></span>
           <h3>像真人一样打字</h3>
-          <p>一轮回复拆成最多 4 条短消息逐条上屏；模型偷懒写成一大段时，客户端自动按空行与句子兜底分段。</p>
+          <p>一轮回复可拆成 1–8 条短消息（默认 4 条）逐条上屏；模型偷懒写成一大段时，客户端自动按空行与句子兜底分段。</p>
           <p class="card__note">时间感知：昨天的事不会被说成「刚刚」。</p>
         </article>
 
@@ -206,9 +232,9 @@
           <p>导入 SillyTavern V1/V2/V3（PNG / JSON），或手动维护基础身份、外貌、背景、关系、语言风格、互动方式与卡内提示。未识别字段与第三方 extensions 原样保留，导出 V2/V3 JSON 或 PNG 角色卡。</p>
           <ul class="ticks">
             <li>内置默认角色「羽伊」，首次启动即可对话</li>
-            <li>编辑页「基础 / 档案 / 高级」三页签</li>
+            <li>编辑页「基础 / 档案 / 高级」三页签，网页端编辑器同步支持</li>
             <li>保存自动版本快照，可查看差异与恢复</li>
-            <li>世界书、多开场白、标签与档案 token 用量</li>
+            <li>世界书、多开场白、标签、档案 token 用量与回复设置</li>
           </ul>
         </article>
       </div>
@@ -272,14 +298,14 @@
       <header class="sec-head reveal">
         <p class="eyebrow"><span class="dot"></span>三步开始</p>
         <h2>下载、填 Key、<span class="grad">开始对话</span></h2>
-        <p class="sec-head__sub">没有注册、没有订阅、没有云端账号。接入你自己的模型即可。</p>
+        <p class="sec-head__sub">免费开源、自备 API；v2.3 起登录心语账号后使用，角色卡可按需选择上传云端。</p>
       </header>
 
       <ol class="steps">
         <li class="step reveal">
           <span class="step__num">01</span>
           <h3>安装 APK</h3>
-          <p>从 GitHub 或 Gitee 下载 <code>app-release.apk</code> 安装。升级时直接覆盖安装，会话、角色、记忆全部保留。</p>
+          <p>从 GitHub 或 Gitee 下载 v2.4.0 的 <code>app-release.apk</code> 并登录心语账号；升级时直接覆盖安装，会话、角色、记忆全部保留。</p>
         </li>
         <li class="step reveal">
           <span class="step__num">02</span>
@@ -289,7 +315,7 @@
         <li class="step reveal">
           <span class="step__num">03</span>
           <h3>创建角色</h3>
-          <p>新建角色或导入 SillyTavern 角色卡，选一位桌宠，然后——去和 TA 说第一句话。</p>
+          <p>新建角色、导入 SillyTavern 角色卡，或在网页端 <a href="/editor/">角色卡编辑器</a> 里改好后导回 / 从云端同步，选一位桌宠，然后——去和 TA 说第一句话。</p>
         </li>
       </ol>
 
@@ -472,15 +498,15 @@
         </details>
         <details class="reveal">
           <summary>我的聊天数据会被上传吗？</summary>
-          <p>角色、会话、记忆、表情包、桌宠模型、API Key 全部保存在本机 SQLite 与本地文件里，只保存在本机、不会上传服务器。只有你主动发起的模型请求会发往你自己配置的接口地址。v2.3 起新增官方账号与强登录门禁：服务器仅保存账号信息、IP、使用时长等基础使用统计与你的问卷回答，聊天内容与 API Key 不会上传。v1.7 起还关闭了 Android 系统自动备份与设备迁移，数据库不会被云备份带出应用沙盒。</p>
+          <p>角色、会话、记忆、表情包、桌宠模型、API Key 默认全部保存在本机 SQLite 与本地文件里，不会自动上传服务器。只有你主动发起的模型请求会发往你自己配置的接口地址。v2.4 起你可以选择手动把角色卡（人设、档案、世界书、立绘与回复设置）上传到云端，云端记录仅本人可读写、可随时删除；对话内容、记忆与 API Key 不会上传。服务器另保存账号信息、IP、使用时长等基础统计与问卷回答。v1.7 起关闭了 Android 系统自动备份与设备迁移。</p>
         </details>
         <details class="reveal">
           <summary>需要注册账号吗？</summary>
-          <p>v2.3 起 App 首次启动需要登录心语账号（可在 App 内用邮箱验证码注册，或到账号中心注册）；网页下载 APK 也需要先登录。账号用于登录门禁、问卷同步与基础使用统计，不会读取或上传你的本地聊天数据。</p>
+          <p>v2.3 起 App 首次启动需要登录心语账号（可在 App 内用邮箱验证码注册，或到账号中心注册）；网页下载 APK、网页角色卡编辑器与云端角色卡也都需要登录。账号用于登录门禁、问卷同步、云端角色卡归属与基础使用统计，不会读取或上传你的本地聊天数据。</p>
         </details>
         <details class="reveal">
-          <summary>角色卡能导入导出吗？</summary>
-          <p>支持 SillyTavern V1/V2/V3 的 JSON 与 PNG 角色卡。导入时已知字段落位，未识别字段与第三方 extensions 原样保留；导出可选 V2/V3 JSON 或 PNG，默认把完整档案写进 <code>extensions.xinyu</code>，便于导回心语。跨会话记忆、音色、Live2D 绑定与版本历史不会写进角色卡。</p>
+          <summary>角色卡能导入导出吗？网页端能编辑吗？</summary>
+          <p>支持 SillyTavern V1/V2/V3 的 JSON 与 PNG 角色卡。导入时已知字段落位，未识别字段与第三方 extensions 原样保留；导出可选 V2/V3 JSON 或 PNG，默认把完整档案写进 <code>extensions.xinyu</code>。v2.4 起还可在浏览器打开 <a href="/editor/">角色卡编辑器</a> 编辑档案、世界书、回复设置与立绘，并可选上传云端与 App 同步。跨会话记忆、音色、Live2D 绑定与版本历史不会写进角色卡。</p>
         </details>
         <details class="reveal">
           <summary>为什么语音会失败或没声音？</summary>
