@@ -16,11 +16,13 @@ import '../../../core/utils/id.dart';
 import '../../../data/local/app_database.dart';
 import 'default_character.dart';
 import '../domain/character.dart';
+import '../domain/character_cloud_link.dart';
 import '../domain/character_extensions.dart';
 import '../domain/character_import_result.dart';
 import '../domain/character_profile.dart';
 import '../domain/character_version.dart';
 import '../domain/memory_fact.dart';
+import '../domain/reply_settings.dart';
 import 'lore_repository.dart';
 import 'silly_tavern_importer.dart';
 
@@ -235,8 +237,326 @@ class CharacterRepository {
   }
 
   Future<void> deleteMemoryFact(String id) async {
-    await (db.delete(db.memoryFacts)..where((t) => t.id.equals(id))).go();
+    await db.transaction(() async {
+      final row = await (db.select(
+        db.memoryFacts,
+      )..where((t) => t.id.equals(id))).getSingleOrNull();
+      if (row == null) return;
+      await (db.delete(db.memoryFacts)..where((t) => t.id.equals(id))).go();
+      await _bumpMemoryEpoch(row.characterId);
+    });
   }
+
+  /// 记忆变更代数（v2.4 M1）：清空/删除记忆时递增，摘要器写回前校验，
+  /// 防止后台整理把用户刚删掉的记忆写回来。
+  Future<int> getMemoryEpoch(String characterId) async {
+    final key = _memoryEpochKey(characterId);
+    final row = await (db.select(
+      db.settings,
+    )..where((t) => t.key.equals(key))).getSingleOrNull();
+    return int.tryParse(row?.value ?? '') ?? 0;
+  }
+
+  String _memoryEpochKey(String characterId) => 'memory_epoch_$characterId';
+
+  Future<void> _bumpMemoryEpoch(String characterId) async {
+    final key = _memoryEpochKey(characterId);
+    final next = await getMemoryEpoch(characterId) + 1;
+    await db
+        .into(db.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion(key: Value(key), value: Value('$next')),
+        );
+  }
+
+  /// 批量删除该角色的长期事实；按 id + characterId 限定，跨角色 id 不生效。
+  Future<int> deleteMemoryFacts(
+    String characterId,
+    Iterable<String> ids,
+  ) async {
+    final all = ids.toSet().toList();
+    if (all.isEmpty) return 0;
+    var deleted = 0;
+    await db.transaction(() async {
+      for (var i = 0; i < all.length; i += 500) {
+        final end = i + 500 > all.length ? all.length : i + 500;
+        final chunk = all.sublist(i, end);
+        deleted +=
+            await (db.delete(db.memoryFacts)..where(
+                  (t) => t.characterId.equals(characterId) & t.id.isIn(chunk),
+                ))
+                .go();
+      }
+      await _bumpMemoryEpoch(characterId);
+    });
+    return deleted;
+  }
+
+  /// 清空该角色的全部长期事实。
+  Future<int> clearMemoryFacts(String characterId) async {
+    return db.transaction(() async {
+      final n = await (db.delete(
+        db.memoryFacts,
+      )..where((t) => t.characterId.equals(characterId))).go();
+      await _bumpMemoryEpoch(characterId);
+      return n;
+    });
+  }
+
+  /// 只更新两篇记忆文档（不改水位线、不覆盖角色卡其他列）。
+  Future<void> setMemoryDocs(
+    String characterId, {
+    String? summary,
+    String? userSummary,
+  }) async {
+    if (summary == null && userSummary == null) return;
+    await db.transaction(() async {
+      await (db.update(
+        db.characters,
+      )..where((t) => t.id.equals(characterId))).write(
+        CharactersCompanion(
+          memorySummary: summary == null
+              ? const Value.absent()
+              : Value(summary),
+          userSummary: userSummary == null
+              ? const Value.absent()
+              : Value(userSummary),
+        ),
+      );
+      await _bumpMemoryEpoch(characterId);
+    });
+  }
+
+  /// 清空全部记忆：长期事实 + 两篇文档 + 水位线；可选重置会话游标。
+  Future<void> clearAllMemory(
+    String characterId, {
+    bool resetCursors = false,
+  }) async {
+    await db.transaction(() async {
+      await (db.delete(
+        db.memoryFacts,
+      )..where((t) => t.characterId.equals(characterId))).go();
+      await (db.update(
+        db.characters,
+      )..where((t) => t.id.equals(characterId))).write(
+        CharactersCompanion(
+          memorySummary: const Value(''),
+          userSummary: const Value(''),
+          memoryUpdatedAt: const Value<DateTime?>(null),
+        ),
+      );
+      if (resetCursors) {
+        await (db.delete(
+          db.memoryCursors,
+        )..where((t) => t.characterId.equals(characterId))).go();
+      }
+      await _bumpMemoryEpoch(characterId);
+    });
+  }
+
+  // ── 角色回复条数/长度覆盖（v2.4 M3）─────────────────────────────────
+
+  /// 该角色的单独回复配置；无行/两维均为 null 返回 null（跟随全局）。
+  Future<CharacterReplySettings?> getCharacterReplySettings(
+    String characterId,
+  ) async {
+    final row = await (db.select(
+      db.characterReplyOverrides,
+    )..where((t) => t.characterId.equals(characterId))).getSingleOrNull();
+    if (row == null) return null;
+    final settings = CharacterReplySettings(
+      maxSegments: row.replyMaxSegments,
+      maxChars: row.replyMaxChars,
+    );
+    return settings.isEmpty ? null : settings;
+  }
+
+  /// 全部有单独回复配置的角色（列表页展示标记用）。
+  Future<Map<String, CharacterReplySettings>>
+  getAllCharacterReplySettings() async {
+    final rows = await db.select(db.characterReplyOverrides).get();
+    final out = <String, CharacterReplySettings>{};
+    for (final row in rows) {
+      final s = CharacterReplySettings(
+        maxSegments: row.replyMaxSegments,
+        maxChars: row.replyMaxChars,
+      );
+      if (!s.isEmpty) out[row.characterId] = s;
+    }
+    return out;
+  }
+
+  /// 设置角色单独回复配置；null 维度=跟随全局，两维都为 null 时删除行。
+  Future<void> setCharacterReplySettings(
+    String characterId, {
+    required int? maxSegments,
+    required int? maxChars,
+  }) async {
+    final normalized = CharacterReplySettings(
+      maxSegments: maxSegments,
+      maxChars: maxChars,
+    ).normalized();
+    if (normalized.isEmpty) {
+      await clearCharacterReplySettings(characterId);
+      return;
+    }
+    await db
+        .into(db.characterReplyOverrides)
+        .insertOnConflictUpdate(
+          CharacterReplyOverridesCompanion(
+            characterId: Value(characterId),
+            replyMaxSegments: Value(normalized.maxSegments),
+            replyMaxChars: Value(normalized.maxChars),
+            updatedAt: Value(DateTime.now()),
+          ),
+        );
+  }
+
+  Future<void> clearCharacterReplySettings(String characterId) async {
+    await (db.delete(
+      db.characterReplyOverrides,
+    )..where((t) => t.characterId.equals(characterId))).go();
+  }
+
+  /// 批量应用回复配置（单事务）：每个维度可「不修改 / 跟随全局 / 自定义」。
+  /// 返回处理的有效角色数量（不存在的角色 id 忽略）。
+  Future<int> applyReplySettingsToCharacters(
+    Iterable<String> characterIds, {
+    ReplyOverrideValue segments = const ReplyOverrideValue.keep(),
+    ReplyOverrideValue chars = const ReplyOverrideValue.keep(),
+  }) async {
+    final ids = characterIds.toSet().toList();
+    if (ids.isEmpty) return 0;
+    if (segments.mode == ReplyOverrideMode.keep &&
+        chars.mode == ReplyOverrideMode.keep) {
+      return 0;
+    }
+    var processed = 0;
+    await db.transaction(() async {
+      final existingChars =
+          await (db.selectOnly(db.characters)
+                ..addColumns([db.characters.id])
+                ..where(db.characters.id.isIn(ids)))
+              .map((row) => row.read(db.characters.id)!)
+              .get();
+      if (existingChars.isEmpty) return;
+      final existingOverrides = await (db.select(
+        db.characterReplyOverrides,
+      )..where((t) => t.characterId.isIn(existingChars))).get();
+      final overrideByChar = {
+        for (final row in existingOverrides) row.characterId: row,
+      };
+      final now = DateTime.now();
+      for (final characterId in existingChars) {
+        final current = overrideByChar[characterId];
+        int? segs = current?.replyMaxSegments;
+        int? chr = current?.replyMaxChars;
+        switch (segments.mode) {
+          case ReplyOverrideMode.keep:
+            break;
+          case ReplyOverrideMode.inherit:
+            segs = null;
+            break;
+          case ReplyOverrideMode.custom:
+            segs = clampReplySegments(segments.value ?? kReplySegmentsDefault);
+            break;
+        }
+        switch (chars.mode) {
+          case ReplyOverrideMode.keep:
+            break;
+          case ReplyOverrideMode.inherit:
+            chr = null;
+            break;
+          case ReplyOverrideMode.custom:
+            chr = clampReplyChars(chars.value ?? kReplyCharsDefault);
+            break;
+        }
+        processed++;
+        if (segs == null && chr == null) {
+          await (db.delete(
+            db.characterReplyOverrides,
+          )..where((t) => t.characterId.equals(characterId))).go();
+        } else {
+          await db
+              .into(db.characterReplyOverrides)
+              .insertOnConflictUpdate(
+                CharacterReplyOverridesCompanion(
+                  characterId: Value(characterId),
+                  replyMaxSegments: Value(segs),
+                  replyMaxChars: Value(chr),
+                  updatedAt: Value(now),
+                ),
+              );
+        }
+      }
+    });
+    return processed;
+  }
+
+  // ── 本地角色 ↔ 云端角色卡关联（v2.4 M6）─────────────────────────────
+
+  Future<CharacterCloudLink?> getCloudLink(String characterId) async {
+    final row = await (db.select(
+      db.characterCloudLinks,
+    )..where((t) => t.characterId.equals(characterId))).getSingleOrNull();
+    return row == null ? null : _cloudLinkFromRow(row);
+  }
+
+  Future<List<CharacterCloudLink>> listCloudLinks() async {
+    final rows = await db.select(db.characterCloudLinks).get();
+    return rows.map(_cloudLinkFromRow).toList();
+  }
+
+  Future<CharacterCloudLink?> getCloudLinkByCloudCardId(int cloudCardId) async {
+    final row =
+        await (db.select(db.characterCloudLinks)
+              ..where((t) => t.cloudCardId.equals(cloudCardId))
+              ..orderBy([(t) => OrderingTerm.desc(t.syncedAt)])
+              ..limit(1))
+            .getSingleOrNull();
+    return row == null ? null : _cloudLinkFromRow(row);
+  }
+
+  Future<void> saveCloudLink(CharacterCloudLink link) async {
+    await db
+        .into(db.characterCloudLinks)
+        .insertOnConflictUpdate(
+          CharacterCloudLinksCompanion(
+            characterId: Value(link.characterId),
+            cloudCardId: Value(link.cloudCardId),
+            cloudRevision: Value(link.cloudRevision),
+            cloudFormat: Value(link.cloudFormat),
+            syncedAt: Value(link.syncedAt),
+            syncedReplySegments: Value(link.syncedReplySegments),
+            syncedReplyChars: Value(link.syncedReplyChars),
+            cloudHasAvatar: Value(link.cloudHasAvatar),
+          ),
+        );
+  }
+
+  Future<void> deleteCloudLink(String characterId) async {
+    await (db.delete(
+      db.characterCloudLinks,
+    )..where((t) => t.characterId.equals(characterId))).go();
+  }
+
+  Future<void> deleteCloudLinksByCloudCardId(int cloudCardId) async {
+    await (db.delete(
+      db.characterCloudLinks,
+    )..where((t) => t.cloudCardId.equals(cloudCardId))).go();
+  }
+
+  CharacterCloudLink _cloudLinkFromRow(CharacterCloudLinkRow row) =>
+      CharacterCloudLink(
+        characterId: row.characterId,
+        cloudCardId: row.cloudCardId,
+        cloudRevision: row.cloudRevision,
+        cloudFormat: row.cloudFormat,
+        syncedAt: row.syncedAt,
+        syncedReplySegments: row.syncedReplySegments,
+        syncedReplyChars: row.syncedReplyChars,
+        cloudHasAvatar: row.cloudHasAvatar,
+      );
 
   Future<void> _trimMemoryFacts(String characterId) async {
     final rows =
@@ -262,6 +582,18 @@ class CharacterRepository {
     )..where((t) => t.characterId.equals(id))).go();
     // 级联清理表情包（v8）：库行 + 目录。
     await (db.delete(db.stickers)..where((t) => t.characterId.equals(id))).go();
+    // 清理记忆变更代数（v2.4）。
+    await (db.delete(
+      db.settings,
+    )..where((t) => t.key.equals(_memoryEpochKey(id)))).go();
+    // 级联清理角色回复配置（v2.4 M3）。
+    await (db.delete(
+      db.characterReplyOverrides,
+    )..where((t) => t.characterId.equals(id))).go();
+    // 级联清理云端关联（v2.4 M6）。
+    await (db.delete(
+      db.characterCloudLinks,
+    )..where((t) => t.characterId.equals(id))).go();
     try {
       final docs = await getApplicationDocumentsDirectory();
       final stickerDir = Directory(p.join(docs.path, 'stickers', id));
@@ -332,6 +664,14 @@ class CharacterRepository {
         await delete(character.id);
         rethrow;
       }
+    }
+    final replySettings = draft.replySettings;
+    if (replySettings != null && !replySettings.isEmpty) {
+      await setCharacterReplySettings(
+        character.id,
+        maxSegments: replySettings.maxSegments,
+        maxChars: replySettings.maxChars,
+      );
     }
     return CharacterImportResult(
       character: character,

@@ -26,35 +26,96 @@ import '../domain/memory_fact.dart';
 /// 一节文档：可选小标题 + 正文。
 typedef DocSection = ({String? heading, String body});
 
-/// 把「# 小标题」或独占一行的「**小标题**」解析成节列表。
-List<DocSection> parseDocSections(String doc) {
-  final lines = doc.split('\n');
-  final sections = <DocSection>[];
+/// 文档分节及其在原文中的原始区间（用于逐字裁剪删除）。
+class DocSectionSpan {
+  final int start;
+  final int end;
+  final String? heading;
+  final String body;
+
+  const DocSectionSpan({
+    required this.start,
+    required this.end,
+    this.heading,
+    required this.body,
+  });
+}
+
+String? _headingOfLine(String rawLine) {
+  final trimmed = rawLine.trim();
+  if (trimmed.startsWith('#')) {
+    return trimmed.replaceFirst(RegExp(r'^#+\s*'), '');
+  }
+  final bold = RegExp(r'^\*\*(.+)\*\*$').firstMatch(trimmed);
+  if (bold != null && bold.group(1)!.trim().length <= 24) {
+    return bold.group(1)!.trim();
+  }
+  return null;
+}
+
+/// 解析「# 小标题」或独占一行的「**小标题**」以及每节在原文中的区间。
+///
+/// 区间包含标题行与该节正文行（直到下一节标题之前），删除时直接按区间
+/// 裁剪，未删除部分逐字保留。
+List<DocSectionSpan> parseDocSectionSpans(String doc) {
+  final spans = <DocSectionSpan>[];
+  if (doc.isEmpty) return spans;
+  var start = 0;
   String? heading;
-  final body = StringBuffer();
-  void flush() {
-    final text = body.toString().trimRight();
-    if (heading == null && text.isEmpty) return;
-    sections.add((heading: heading, body: text));
-    body.clear();
+  final bodyLines = <String>[];
+  var hasLines = false;
+
+  void flush(int end) {
+    if (!hasLines) return;
+    final body = bodyLines.join('\n').trimRight();
+    if (heading != null || body.isNotEmpty) {
+      spans.add(
+        DocSectionSpan(start: start, end: end, heading: heading, body: body),
+      );
+    }
+    bodyLines.clear();
+    hasLines = false;
+    heading = null;
   }
 
-  for (final line in lines) {
-    final trimmed = line.trim();
-    final bold = RegExp(r'^\*\*(.+)\*\*$').firstMatch(trimmed);
-    if (trimmed.startsWith('#')) {
-      flush();
-      heading = trimmed.replaceFirst(RegExp(r'^#+\s*'), '');
-    } else if (bold != null && bold.group(1)!.trim().length <= 24) {
-      flush();
-      heading = bold.group(1)!.trim();
+  var pos = 0;
+  while (pos < doc.length) {
+    final nl = doc.indexOf('\n', pos);
+    final lineEnd = nl == -1 ? doc.length : nl;
+    final next = nl == -1 ? doc.length : nl + 1;
+    final line = doc.substring(pos, lineEnd);
+    final h = _headingOfLine(line);
+    if (h != null) {
+      flush(pos);
+      start = pos;
+      heading = h;
+      hasLines = true;
     } else {
-      if (body.isNotEmpty) body.write('\n');
-      body.write(line);
+      bodyLines.add(line);
+      hasLines = true;
     }
+    pos = next;
   }
-  flush();
-  return sections;
+  flush(doc.length);
+  return spans;
+}
+
+/// 把「# 小标题」或独占一行的「**小标题**」解析成节列表。
+List<DocSection> parseDocSections(String doc) => [
+  for (final s in parseDocSectionSpans(doc)) (heading: s.heading, body: s.body),
+];
+
+/// 删除指定下标的节，其余内容逐字保留。
+String removeDocSections(String doc, Iterable<int> indices) {
+  final spans = parseDocSectionSpans(doc);
+  final remove =
+      indices.where((i) => i >= 0 && i < spans.length).toSet().toList()
+        ..sort((a, b) => b.compareTo(a));
+  var out = doc;
+  for (final i in remove) {
+    out = out.replaceRange(spans[i].start, spans[i].end, '');
+  }
+  return out;
 }
 
 String _fmtShort(DateTime t) {
@@ -113,6 +174,11 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
   var _loaded = false;
   String? _error;
 
+  // 多选删除状态（v2.4 M1）：按当前页签独立选择，切换页签时清空。
+  var _selecting = false;
+  final Set<String> _selectedFactIds = <String>{};
+  final Set<int> _selectedSections = <int>{};
+
   @override
   void initState() {
     super.initState();
@@ -154,6 +220,91 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
     2 => _userDoc,
     _ => _memoryDoc,
   };
+
+  List<DocSectionSpan> get _currentSpans => switch (_tab) {
+    1 => const [],
+    2 => parseDocSectionSpans(_userDoc),
+    _ => parseDocSectionSpans(_memoryDoc),
+  };
+
+  bool get _hasSelectableContent =>
+      _tab == 1 ? _facts.isNotEmpty : _currentSpans.isNotEmpty;
+
+  int get _selectedCount =>
+      _tab == 1 ? _selectedFactIds.length : _selectedSections.length;
+
+  bool get _isAllSelected {
+    if (_tab == 1) {
+      return _facts.isNotEmpty && _selectedFactIds.length == _facts.length;
+    }
+    final n = _currentSpans.length;
+    return n > 0 && _selectedSections.length == n;
+  }
+
+  void _clearSelection() {
+    _selectedFactIds.clear();
+    _selectedSections.clear();
+  }
+
+  void _exitSelection() {
+    if (!_selecting) return;
+    setState(() {
+      _selecting = false;
+      _clearSelection();
+    });
+  }
+
+  void _enterSelection({String? factId, int? sectionIndex}) {
+    setState(() {
+      _selecting = true;
+      _clearSelection();
+      if (_tab == 1 && factId != null) _selectedFactIds.add(factId);
+      if (_tab != 1 && sectionIndex != null) {
+        _selectedSections.add(sectionIndex);
+      }
+    });
+  }
+
+  void _toggleSelectAll() {
+    setState(() {
+      if (_isAllSelected) {
+        _clearSelection();
+      } else if (_tab == 1) {
+        _selectedFactIds
+          ..clear()
+          ..addAll(_facts.map((f) => f.id));
+      } else {
+        _selectedSections
+          ..clear()
+          ..addAll(List.generate(_currentSpans.length, (i) => i));
+      }
+    });
+  }
+
+  void _toggleFactSelection(MemoryFact fact) {
+    setState(() {
+      if (!_selectedFactIds.remove(fact.id)) {
+        _selectedFactIds.add(fact.id);
+      }
+    });
+  }
+
+  void _toggleSectionSelection(int index) {
+    setState(() {
+      if (!_selectedSections.remove(index)) {
+        _selectedSections.add(index);
+      }
+    });
+  }
+
+  void _onTabChanged(int tab) {
+    if (tab == _tab) return;
+    setState(() {
+      _tab = tab;
+      _selecting = false;
+      _clearSelection();
+    });
+  }
 
   String get _factsDoc =>
       _facts.map((f) => '${_fmtDate(f.occurredAt)} · ${f.fact}').join('\n');
@@ -217,30 +368,156 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
     await _load();
   }
 
+  Future<void> _deleteSelected() async {
+    final count = _selectedCount;
+    if (count == 0) return;
+    final isFacts = _tab == 1;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          isFacts
+              ? trArgs('删除选中的 {n} 条长期记忆？', {'n': '$count'})
+              : trArgs('删除选中的 {n} 节内容？', {'n': '$count'}),
+        ),
+        content: const AppText('删除后无法恢复。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const AppText('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const AppText('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final repo = ref.read(characterRepositoryProvider);
+    if (isFacts) {
+      await repo.deleteMemoryFacts(
+        widget.characterId,
+        _selectedFactIds.toList(),
+      );
+    } else {
+      final doc = _tab == 0 ? _memoryDoc : _userDoc;
+      final next = removeDocSections(doc, _selectedSections);
+      await repo.setMemoryDocs(
+        widget.characterId,
+        summary: _tab == 0 ? next : null,
+        userSummary: _tab == 2 ? next : null,
+      );
+    }
+    if (!mounted) return;
+    setState(() {
+      _selecting = false;
+      _clearSelection();
+    });
+    await _load();
+  }
+
+  Future<void> _confirmClearAll() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const AppText('清空全部记忆？'),
+        content: const AppText('将清除角色记忆、长期记忆和「TA眼中的你」，删除后无法恢复。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const AppText('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const AppText('清空'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref
+        .read(characterRepositoryProvider)
+        .clearAllMemory(widget.characterId);
+    if (!mounted) return;
+    setState(() {
+      _selecting = false;
+      _clearSelection();
+    });
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const AppText('角色记忆'),
-        actions: [
-          IconButton(
-            tooltip: tr('刷新'),
-            icon: const Icon(Icons.refresh),
-            onPressed: _load,
-          ),
-          IconButton(
-            tooltip: tr('导出图片'),
-            icon: const Icon(Icons.image_outlined),
-            onPressed: _currentDoc.trim().isEmpty ? null : _exportPng,
-          ),
-          IconButton(
-            tooltip: tr('导出 Word'),
-            icon: const Icon(Icons.description_outlined),
-            onPressed: _currentDoc.trim().isEmpty ? null : _exportDocx,
-          ),
-        ],
+        leading: _selecting
+            ? IconButton(
+                tooltip: tr('取消'),
+                icon: const Icon(Icons.close),
+                onPressed: _exitSelection,
+              )
+            : null,
+        title: _selecting
+            ? Text(trArgs('已选 {n} 项', {'n': '$_selectedCount'}))
+            : const AppText('角色记忆'),
+        actions: _selecting
+            ? [
+                TextButton(
+                  onPressed: _hasSelectableContent ? _toggleSelectAll : null,
+                  child: AppText(_isAllSelected ? '取消全选' : '全选'),
+                ),
+              ]
+            : [
+                IconButton(
+                  tooltip: tr('刷新'),
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _load,
+                ),
+                IconButton(
+                  tooltip: tr('导出图片'),
+                  icon: const Icon(Icons.image_outlined),
+                  onPressed: _currentDoc.trim().isEmpty ? null : _exportPng,
+                ),
+                IconButton(
+                  tooltip: tr('导出 Word'),
+                  icon: const Icon(Icons.description_outlined),
+                  onPressed: _currentDoc.trim().isEmpty ? null : _exportDocx,
+                ),
+                IconButton(
+                  tooltip: tr('批量选择'),
+                  icon: const Icon(Icons.checklist),
+                  onPressed: _hasSelectableContent
+                      ? () => _enterSelection()
+                      : null,
+                ),
+              ],
       ),
+      bottomNavigationBar: _selecting
+          ? SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Row(
+                  children: [
+                    TextButton(
+                      onPressed: _confirmClearAll,
+                      child: const AppText('清空全部记忆'),
+                    ),
+                    const Spacer(),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: scheme.error,
+                        foregroundColor: scheme.onError,
+                      ),
+                      onPressed: _selectedCount == 0 ? null : _deleteSelected,
+                      child: Text(trArgs('删除 ({n})', {'n': '$_selectedCount'})),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : null,
       body: !_loaded
           ? const Center(child: CircularProgressIndicator())
           : SafeArea(
@@ -257,7 +534,7 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
                       ],
                       selected: {_tab},
                       showSelectedIcon: false,
-                      onSelectionChanged: (s) => setState(() => _tab = s.first),
+                      onSelectionChanged: (s) => _onTabChanged(s.first),
                     ),
                   ),
                   if (_error != null)
@@ -283,7 +560,13 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        trArgs('共 {n} 条 · 长按可删除', {'n': '${_facts.length}'}),
+                        _selecting
+                            ? trArgs('共 {n} 条 · 点击勾选', {
+                                'n': '${_facts.length}',
+                              })
+                            : trArgs('共 {n} 条 · 长按可删除', {
+                                'n': '${_facts.length}',
+                              }),
                         style: TextStyle(
                           fontSize: 12,
                           color: scheme.onSurface.withValues(alpha: 0.45),
@@ -322,6 +605,9 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
         child: _FactsCard(
           title: _currentDocTitle,
           facts: _facts,
+          selecting: _selecting,
+          selectedIds: _selectedFactIds,
+          onToggle: _toggleFactSelection,
           onLongPress: _deleteFact,
         ),
       ),
@@ -351,8 +637,12 @@ class _CharacterMemoryPageState extends ConsumerState<CharacterMemoryPage> {
         key: _boundaryKey,
         child: _DocCard(
           title: _currentDocTitle,
-          sections: parseDocSections(doc),
+          sections: parseDocSectionSpans(doc),
           updatedAt: _tab == 0 ? _updatedAt : null,
+          selecting: _selecting,
+          selectedIndices: _selectedSections,
+          onToggle: _toggleSectionSelection,
+          onLongPress: (i) => _enterSelection(sectionIndex: i),
         ),
       ),
     );
@@ -408,11 +698,17 @@ class _EmptyHint extends StatelessWidget {
 class _FactsCard extends StatelessWidget {
   final String title;
   final List<MemoryFact> facts;
+  final bool selecting;
+  final Set<String> selectedIds;
+  final void Function(MemoryFact) onToggle;
   final Future<void> Function(MemoryFact) onLongPress;
 
   const _FactsCard({
     required this.title,
     required this.facts,
+    required this.selecting,
+    required this.selectedIds,
+    required this.onToggle,
     required this.onLongPress,
   });
 
@@ -444,12 +740,23 @@ class _FactsCard extends StatelessWidget {
           const SizedBox(height: 12),
           for (final fact in facts)
             InkWell(
-              onLongPress: () => onLongPress(fact),
+              onTap: selecting ? () => onToggle(fact) : null,
+              onLongPress: selecting
+                  ? () => onToggle(fact)
+                  : () => onLongPress(fact),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 7),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (selecting)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 2),
+                        child: Checkbox(
+                          value: selectedIds.contains(fact.id),
+                          onChanged: (_) => onToggle(fact),
+                        ),
+                      ),
                     Container(
                       width: 78,
                       padding: const EdgeInsets.symmetric(
@@ -493,13 +800,21 @@ class _FactsCard extends StatelessWidget {
 /// 展示/导出共用的文档卡片：白底黑字（分享出去更清晰）。
 class _DocCard extends StatelessWidget {
   final String title;
-  final List<DocSection> sections;
+  final List<DocSectionSpan> sections;
   final DateTime? updatedAt;
+  final bool selecting;
+  final Set<int> selectedIndices;
+  final void Function(int) onToggle;
+  final void Function(int) onLongPress;
 
   const _DocCard({
     required this.title,
     required this.sections,
     required this.updatedAt,
+    required this.selecting,
+    required this.selectedIndices,
+    required this.onToggle,
+    required this.onLongPress,
   });
 
   @override
@@ -530,28 +845,55 @@ class _DocCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 12),
-          for (final s in sections) ...[
-            if (s.heading != null && s.heading!.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 4),
-                child: Text(
-                  s.heading!,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF3D3670),
-                  ),
+          for (var i = 0; i < sections.length; i++)
+            InkWell(
+              onTap: selecting ? () => onToggle(i) : null,
+              onLongPress: selecting ? () => onToggle(i) : () => onLongPress(i),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (selecting)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 2),
+                        child: Checkbox(
+                          value: selectedIndices.contains(i),
+                          onChanged: (_) => onToggle(i),
+                        ),
+                      ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (sections[i].heading != null &&
+                              sections[i].heading!.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8, bottom: 4),
+                              child: Text(
+                                sections[i].heading!,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF3D3670),
+                                ),
+                              ),
+                            ),
+                          Text(
+                            sections[i].body,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              height: 1.6,
+                              color: Color(0xFF2A2640),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            Text(
-              s.body,
-              style: const TextStyle(
-                fontSize: 14,
-                height: 1.6,
-                color: Color(0xFF2A2640),
-              ),
             ),
-          ],
         ],
       ),
     );

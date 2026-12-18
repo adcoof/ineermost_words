@@ -16,6 +16,7 @@ import '../features/chat/data/sticker_repository.dart';
 import '../features/chat/domain/models.dart';
 import '../features/characters/application/character_assistant_service.dart';
 import '../features/characters/data/character_repository.dart';
+import '../features/characters/data/cloud_character_repository.dart';
 import '../features/characters/data/lore_repository.dart';
 import '../features/characters/domain/character.dart';
 import '../features/pet/data/pet_model_repository.dart';
@@ -60,6 +61,16 @@ final characterRepositoryProvider = Provider<CharacterRepository>(
 
 final loreRepositoryProvider = Provider<LoreRepository>(
   (ref) => LoreRepository(ref.watch(appDatabaseProvider)),
+);
+
+/// 云端角色卡仓库（v2.4 M6）：仅在用户主动上传/下载时访问官方服务器。
+final cloudCharacterRepositoryProvider = Provider<CloudCharacterRepository>(
+  (ref) => CloudCharacterRepository(
+    client: ref.watch(serverClientProvider),
+    settings: ref.watch(appSettingsRepositoryProvider),
+    characterRepo: ref.watch(characterRepositoryProvider),
+    loreRepo: ref.watch(loreRepositoryProvider),
+  ),
 );
 
 /// 角色工坊：只读写角色文本，不接入 Agent 工具。

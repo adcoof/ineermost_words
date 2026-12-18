@@ -12,8 +12,10 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/providers.dart';
+import '../../../core/server/server_client.dart';
 import '../../../core/utils/export_utils.dart';
 import '../../../core/utils/token_estimate.dart';
 import '../application/character_assistant_service.dart';
@@ -21,11 +23,13 @@ import '../data/character_card_exporter.dart';
 import '../domain/character.dart';
 import '../domain/character_profile.dart';
 import '../domain/lore_entry.dart';
+import '../domain/reply_settings.dart';
 import 'character_lore_page.dart';
 import 'character_memory_page.dart';
 import 'character_version_page.dart';
 import 'character_workshop_page.dart';
 import 'image_crop_page.dart';
+import 'reply_settings_fields.dart';
 import 'sticker_library_page.dart';
 
 class CharacterEditPage extends ConsumerStatefulWidget {
@@ -55,6 +59,13 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
   late List<TextEditingController> _alternates;
   late List<String> _tags;
 
+  /// 角色单独回复配置（v2.4 M3）；null 维度表示跟随全局。
+  CharacterReplySettings _replySettings = const CharacterReplySettings();
+  CharacterReplySettings _savedReplySettings = const CharacterReplySettings();
+
+  /// 云端上传在途标记，防止重复提交。
+  bool _uploadingCloud = false;
+
   Uint8List? _pendingAvatar;
   final List<
     ({TextEditingController controller, String oldValue, String label})
@@ -83,6 +94,19 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
         TextEditingController(text: text),
     ];
     _tags = [..._character.profile.creator.tags];
+    _loadReplySettings();
+  }
+
+  Future<void> _loadReplySettings() async {
+    if (widget.character == null) return;
+    final settings = await ref
+        .read(characterRepositoryProvider)
+        .getCharacterReplySettings(_character.id);
+    if (!mounted) return;
+    setState(() {
+      _replySettings = settings ?? const CharacterReplySettings();
+      _savedReplySettings = _replySettings;
+    });
   }
 
   @override
@@ -572,6 +596,8 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        _buildReplySettingsCard(theme),
+        const SizedBox(height: 12),
         _section(
           title: '创作者信息',
           icon: Icons.edit_note,
@@ -638,6 +664,28 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _pickExportFormat,
               ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.edit_document),
+                title: const AppText('在网页端编辑'),
+                subtitle: const AppText('打开角色卡编辑器（需登录）'),
+                trailing: const Icon(Icons.open_in_new),
+                onTap: _openWebEditor,
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.cloud_upload_outlined),
+                title: const AppText('上传到云端'),
+                subtitle: const AppText('仅上传当前角色卡与立绘，不上传对话与记忆'),
+                trailing: _uploadingCloud
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.chevron_right),
+                onTap: _uploadingCloud ? null : _uploadToCloud,
+              ),
             ],
           ),
         ),
@@ -654,6 +702,86 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
         ],
         const SizedBox(height: 32),
       ],
+    );
+  }
+
+  Widget _buildReplySettingsCard(ThemeData theme) {
+    final segsCustom = _replySettings.maxSegments != null;
+    final charsCustom = _replySettings.maxChars != null;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppText('回复设置', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              tr('仅此角色生效；关闭则跟随全局默认。'),
+              style: theme.textTheme.bodySmall?.copyWith(color: muted),
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const AppText('每轮回复条数'),
+              subtitle: AppText(
+                segsCustom ? '${_replySettings.maxSegments} 条' : '跟随全局',
+              ),
+              value: segsCustom,
+              onChanged: (on) {
+                setState(() {
+                  _replySettings = _replySettings.copyWith(
+                    maxSegments: on ? kReplySegmentsDefault : null,
+                    clearSegments: !on,
+                  );
+                });
+              },
+            ),
+            if (segsCustom)
+              ReplySegmentsStepper(
+                value: _replySettings.maxSegments ?? kReplySegmentsDefault,
+                onChanged: (v) {
+                  setState(() {
+                    _replySettings = _replySettings.copyWith(maxSegments: v);
+                  });
+                },
+              ),
+            const Divider(),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const AppText('每条回复长度'),
+              subtitle: AppText(
+                charsCustom ? '${_replySettings.maxChars} 字' : '跟随全局',
+              ),
+              value: charsCustom,
+              onChanged: (on) {
+                setState(() {
+                  _replySettings = _replySettings.copyWith(
+                    maxChars: on ? kReplyCharsDefault : null,
+                    clearChars: !on,
+                  );
+                });
+              },
+            ),
+            if (charsCustom)
+              ReplyCharsSelector(
+                value: _replySettings.maxChars ?? kReplyCharsDefault,
+                onChanged: (v) {
+                  setState(() {
+                    _replySettings = _replySettings.copyWith(maxChars: v);
+                  });
+                },
+              ),
+            const SizedBox(height: 4),
+            Text(
+              tr('仅影响之后的回复。'),
+              style: theme.textTheme.bodySmall?.copyWith(color: muted),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -890,6 +1018,7 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
         draft.exampleDialogue != _character.exampleDialogue ||
         draft.profile.encode() != _character.profile.encode() ||
         !_sameList(draft.alternateGreetings, _character.alternateGreetings) ||
+        _replySettings != _savedReplySettings ||
         _pendingAvatar != null;
   }
 
@@ -1058,6 +1187,117 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
     );
   }
 
+  Future<void> _uploadToCloud() async {
+    if (widget.character == null || _hasChanges) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: AppText('请先保存角色，再上传到云端')));
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const AppText('上传到云端'),
+        content: const AppText(
+          '将把当前角色卡（人设、档案、世界书与立绘）保存到云端账号，仅本人可访问，可随时删除。对话、记忆与 API Key 不会上传。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const AppText('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const AppText('上传'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _uploadingCloud = true);
+    try {
+      final character = await ref
+          .read(characterRepositoryProvider)
+          .getById(_character.id);
+      if (character == null) return;
+      final cloud = ref.read(cloudCharacterRepositoryProvider);
+      try {
+        final detail = await cloud.uploadCharacter(character);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              trArgs('已上传到云端（修订 {n}）', {'n': '${detail.revision}'}),
+            ),
+          ),
+        );
+      } on ServerApiException catch (e) {
+        if (e.status != 409 || !mounted) rethrow;
+        final overwrite = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const AppText('云端版本冲突'),
+            content: const AppText(
+              '云端角色卡已被更新（可能是网页端或其他设备）。覆盖云端将把当前本地版本写入云端；取消后可到「云端角色卡」页更新本地或稍后重试。',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const AppText('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const AppText('覆盖云端'),
+              ),
+            ],
+          ),
+        );
+        if (overwrite != true || !mounted) return;
+        final detail = await cloud.uploadCharacter(
+          character,
+          forceOverwrite: true,
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              trArgs('已覆盖云端角色卡（修订 {n}）', {'n': '${detail.revision}'}),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is ServerApiException ? e.message : '$e';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(trArgs('上传失败：{e}', {'e': msg}))));
+    } finally {
+      if (mounted) setState(() => _uploadingCloud = false);
+    }
+  }
+
+  static const _webEditorUrl = 'https://ineermostwords.sigborn.xyz/editor/';
+
+  Future<void> _openWebEditor() async {
+    try {
+      final ok = await launchUrl(
+        Uri.parse(_webEditorUrl),
+        mode: LaunchMode.externalApplication,
+      );
+      if (ok || !mounted) return;
+    } catch (_) {
+      // 打不开浏览器时给出网址提示。
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: AppText(
+          '无法打开浏览器，网址：https://ineermostwords.sigborn.xyz/editor/',
+        ),
+      ),
+    );
+  }
+
   Future<void> _pickExportFormat() async {
     final format = await showModalBottomSheet<CharacterCardFormat>(
       context: context,
@@ -1123,6 +1363,12 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
       character = character.copyWith(avatarPath: path);
     }
     await repo.save(character);
+    await repo.setCharacterReplySettings(
+      character.id,
+      maxSegments: _replySettings.maxSegments,
+      maxChars: _replySettings.maxChars,
+    );
+    _savedReplySettings = _replySettings;
     _character = character;
     _pendingAvatar = null;
     await _popPage();
@@ -1155,6 +1401,7 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
       _pendingAvatar = null;
       _allowPop = false;
     });
+    await _loadReplySettings();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final c in oldAlternates) {
         c.dispose();
@@ -1278,22 +1525,26 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage> {
     if (!mounted) return;
 
     try {
+      final reply = _replySettings.isEmpty ? null : _replySettings;
       final export = switch (format) {
         CharacterCardFormat.v2Json => exporter.exportV2(
           character: draft,
           lore: lore,
           includeXinyuExtension: includeXinyu,
+          replySettings: reply,
         ),
         CharacterCardFormat.v3Json => exporter.exportV3(
           character: draft,
           lore: lore,
           includeXinyuExtension: includeXinyu,
+          replySettings: reply,
         ),
         CharacterCardFormat.png => exporter.exportPng(
           character: draft,
           lore: lore,
           avatarBytes: avatarBytes!,
           includeXinyuExtension: includeXinyu,
+          replySettings: reply,
         ),
       };
       await shareBytes(export.bytes, export.fileName);

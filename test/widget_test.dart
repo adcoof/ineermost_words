@@ -74,6 +74,38 @@ class _FakeServerClient implements ServerClient {
     String? appVersion,
     String platform = 'android',
   }) async {}
+
+  @override
+  Future<List<Map<String, dynamic>>> listCharacters(String token) async =>
+      const [];
+
+  @override
+  Future<Map<String, dynamic>> createCharacter(
+    String token, {
+    required String name,
+    required String format,
+    required Map<String, dynamic> card,
+    String? avatarBase64,
+  }) async => {};
+
+  @override
+  Future<Map<String, dynamic>> characterDetail(String token, int id) async =>
+      {};
+
+  @override
+  Future<Map<String, dynamic>> updateCharacter(
+    String token,
+    int id, {
+    required int revision,
+    String? name,
+    String? format,
+    Map<String, dynamic>? card,
+    String? avatarBase64,
+    bool removeAvatar = false,
+  }) async => {};
+
+  @override
+  Future<void> deleteCharacter(String token, int id) async {}
 }
 
 void main() {
@@ -98,7 +130,9 @@ void main() {
     );
     // 导航测试固定中文，且不弹出启动公告。
     await repo.setAppLanguage(AppLanguage.zh);
-    await repo.snoozeStarAnnouncement(DateTime.now().add(const Duration(days: 7)));
+    await repo.snoozeStarAnnouncement(
+      DateTime.now().add(const Duration(days: 7)),
+    );
 
     await tester.pumpWidget(
       ProviderScope(overrides: overrides, child: const AiRoleplayApp()),

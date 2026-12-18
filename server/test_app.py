@@ -64,6 +64,46 @@ class ApiTestCase(unittest.TestCase):
                 payload = {"raw": raw}
             return e.code, payload
 
+    def get_raw(self, path, headers=None):
+        req = urllib.request.Request(self.base + path, headers=headers or {})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return resp.status, resp.headers.get("Content-Type"), resp.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers.get("Content-Type"), e.read()
+
+    def register_auth(self, username, email=None):
+        email = email or (username + "@example.com")
+        code, data = self.register_user(username=username, email=email)
+        self.assertEqual(code, 200, data)
+        return data["data"]["user"]["id"], self.auth(data["data"]["token"])
+
+    TINY_PNG_B64 = (
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+        "+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    )
+
+    def character_payload(self, name="小雨", fmt="v3", card=None, avatar=True):
+        if card is None:
+            card = {
+                "spec": "chara_card_v3",
+                "data": {
+                    "name": name,
+                    "description": "银发",
+                    "extensions": {
+                        "xinyu": {
+                            "format": 1,
+                            "profile": {},
+                            "reply": {"maxSegments": 2, "maxChars": 120},
+                        }
+                    },
+                },
+            }
+        payload = {"name": name, "format": fmt, "card": card}
+        if avatar:
+            payload["avatarBase64"] = self.TINY_PNG_B64
+        return payload
+
     def insert_code(self, email, code="123456"):
         with backend.ClosingConn(backend.connect(self.db_path)) as conn:
             conn.execute(
@@ -940,6 +980,306 @@ class ApiTestCase(unittest.TestCase):
         self.assertEqual(data["message"], "删除用户成功")
         code, data = self.request("GET", "/api/v1/admin/users/%d" % bob_id)
         self.assertEqual(code, 404)
+
+    # ---------- 云端角色卡（v1.1，用户主动上传） ----------
+
+    def test_character_endpoints_require_login(self):
+        uid, auth = self.register_auth("alice")
+        code, created = self.request(
+            "POST", "/api/v1/characters", self.character_payload(avatar=False),
+            headers=auth,
+        )
+        self.assertEqual(code, 200, created)
+        cid = created["data"]["id"]
+        for method, path, body in [
+            ("GET", "/api/v1/characters", None),
+            ("POST", "/api/v1/characters", self.character_payload(avatar=False)),
+            ("GET", "/api/v1/characters/%d" % cid, None),
+            ("PUT", "/api/v1/characters/%d" % cid, {"revision": 1, "name": "x"}),
+            ("DELETE", "/api/v1/characters/%d" % cid, None),
+            ("GET", "/api/v1/characters/%d/avatar" % cid, None),
+        ]:
+            code, data = self.request(method, path, body)
+            self.assertEqual(code, 401, (method, path, data))
+            self.assertEqual(data["code"], 401)
+            self.assertIn("登录", data["message"])
+
+        # 过期令牌与非法令牌同样 401。
+        expired = backend.generate_token(uid, "alice", 0, JWT_SECRET, -10)
+        code, data = self.request("GET", "/api/v1/characters", headers=self.auth(expired))
+        self.assertEqual(code, 401)
+        code, data = self.request(
+            "GET", "/api/v1/characters", headers=self.auth("not.a.token")
+        )
+        self.assertEqual(code, 401)
+
+    def test_character_crud_and_ownership(self):
+        alice_id, alice_auth = self.register_auth("alice")
+        bob_id, bob_auth = self.register_auth("bob")
+        payload = self.character_payload()
+        payload["avatarBase64"] = "data:image/png;base64," + payload["avatarBase64"]
+
+        code, created = self.request(
+            "POST", "/api/v1/characters", payload, headers=alice_auth
+        )
+        self.assertEqual(code, 200, created)
+        detail = created["data"]
+        cid = detail["id"]
+        self.assertEqual(detail["name"], "小雨")
+        self.assertEqual(detail["format"], "v3")
+        self.assertEqual(detail["revision"], 1)
+        self.assertTrue(detail["hasAvatar"])
+        self.assertEqual(detail["avatarBase64"], self.TINY_PNG_B64)
+        self.assertEqual(
+            detail["card"]["data"]["extensions"]["xinyu"]["reply"],
+            {"maxSegments": 2, "maxChars": 120},
+        )
+
+        # 立绘文件落盘 + 二进制接口可读。
+        avatar_path = os.path.join(
+            os.path.dirname(self.db_path), "characters", str(alice_id), "%d.png" % cid
+        )
+        self.assertTrue(os.path.isfile(avatar_path))
+        raw_code, raw_type, raw_body = self.get_raw(
+            "/api/v1/characters/%d/avatar" % cid, headers=alice_auth
+        )
+        self.assertEqual(raw_code, 200)
+        self.assertTrue(raw_type.startswith("image/png"))
+        self.assertEqual(raw_body, open(avatar_path, "rb").read())
+
+        # 列表只返回本人卡片元数据。
+        code, listed = self.request("GET", "/api/v1/characters", headers=alice_auth)
+        self.assertEqual(code, 200)
+        self.assertEqual(len(listed["data"]["characters"]), 1)
+        meta = listed["data"]["characters"][0]
+        self.assertEqual(meta["id"], cid)
+        self.assertTrue(meta["hasAvatar"])
+        self.assertNotIn("card", meta)
+
+        # 跨用户访问一律 404（不泄露存在性）。
+        for method, path, body in [
+            ("GET", "/api/v1/characters/%d" % cid, None),
+            ("PUT", "/api/v1/characters/%d" % cid, {"revision": 1, "name": "偷"}),
+            ("DELETE", "/api/v1/characters/%d" % cid, None),
+        ]:
+            code, data = self.request(method, path, body, headers=bob_auth)
+            self.assertEqual(code, 404, (method, path, data))
+        code, data = self.request("GET", "/api/v1/characters", headers=bob_auth)
+        self.assertEqual(code, 200)
+        self.assertEqual(data["data"]["characters"], [])
+        code, _, body = self.get_raw(
+            "/api/v1/characters/%d/avatar" % cid, headers=bob_auth
+        )
+        self.assertEqual(code, 404)
+
+        # 更新：乐观锁 revision + 修改字段 + 移除立绘。
+        new_card = {
+            "spec": "chara_card_v3",
+            "data": {"name": "小雨改名", "description": "黑发"},
+        }
+        code, updated = self.request(
+            "PUT",
+            "/api/v1/characters/%d" % cid,
+            {
+                "revision": 1,
+                "name": "小雨改名",
+                "format": "v2",
+                "card": new_card,
+                "removeAvatar": True,
+            },
+            headers=alice_auth,
+        )
+        self.assertEqual(code, 200, updated)
+        upd = updated["data"]
+        self.assertEqual(upd["name"], "小雨改名")
+        self.assertEqual(upd["format"], "v2")
+        self.assertEqual(upd["revision"], 2)
+        self.assertFalse(upd["hasAvatar"])
+        self.assertIsNone(upd["avatarBase64"])
+        self.assertEqual(upd["card"], new_card)
+        self.assertFalse(os.path.exists(avatar_path))
+
+        # 旧 revision 冲突 409。
+        code, data = self.request(
+            "PUT",
+            "/api/v1/characters/%d" % cid,
+            {"revision": 1, "name": "旧版本"},
+            headers=alice_auth,
+        )
+        self.assertEqual(code, 409, data)
+        self.assertEqual(data["code"], 409)
+        self.assertIn("刷新", data["message"])
+
+        # 再次替换立绘。
+        code, updated2 = self.request(
+            "PUT",
+            "/api/v1/characters/%d" % cid,
+            {"revision": 2, "avatarBase64": self.TINY_PNG_B64},
+            headers=alice_auth,
+        )
+        self.assertEqual(code, 200, updated2)
+        self.assertEqual(updated2["data"]["revision"], 3)
+        self.assertTrue(updated2["data"]["hasAvatar"])
+        self.assertTrue(os.path.isfile(avatar_path))
+
+        # 删除：行与文件都清理。
+        code, data = self.request(
+            "DELETE", "/api/v1/characters/%d" % cid, headers=alice_auth
+        )
+        self.assertEqual(code, 200)
+        self.assertIsNone(data["data"])
+        self.assertFalse(os.path.exists(avatar_path))
+        code, data = self.request(
+            "GET", "/api/v1/characters/%d" % cid, headers=alice_auth
+        )
+        self.assertEqual(code, 404)
+
+    def test_character_validation(self):
+        _, auth = self.register_auth("alice")
+
+        def expect_400(payload, needle):
+            code, data = self.request(
+                "POST", "/api/v1/characters", payload, headers=auth
+            )
+            self.assertEqual(code, 400, data)
+            self.assertEqual(data["code"], 400)
+            self.assertIn(needle, data["message"])
+
+        base = self.character_payload(avatar=False)
+        expect_400({**base, "name": "  "}, "角色名称")
+        expect_400({**base, "format": "exe"}, "format")
+        expect_400({**base, "card": "not-an-object"}, "card")
+        bad_reply = {
+            "spec": "chara_card_v3",
+            "data": {
+                "name": "x",
+                "extensions": {"xinyu": {"reply": {"maxSegments": 99}}},
+            },
+        }
+        expect_400({**base, "card": bad_reply}, "每轮回复条数")
+        bad_reply2 = {
+            "spec": "chara_card_v3",
+            "data": {
+                "name": "x",
+                "extensions": {"xinyu": {"reply": {"maxChars": "80"}}},
+            },
+        }
+        expect_400({**base, "card": bad_reply2}, "每条回复长度")
+        expect_400({**base, "avatarBase64": "!!!not-base64!!!"}, "base64")
+        expect_400(
+            {**base, "avatarBase64": "aGVsbG8gd29ybGQ="}, "PNG"
+        )
+
+        # PUT 缺 revision / 无可更新字段。
+        code, created = self.request(
+            "POST", "/api/v1/characters", base, headers=auth
+        )
+        cid = created["data"]["id"]
+        code, data = self.request(
+            "PUT", "/api/v1/characters/%d" % cid, {"name": "x"}, headers=auth
+        )
+        self.assertEqual(code, 400)
+        self.assertIn("revision", data["message"])
+        code, data = self.request(
+            "PUT", "/api/v1/characters/%d" % cid, {"revision": 1}, headers=auth
+        )
+        self.assertEqual(code, 400)
+        self.assertIn("可更新", data["message"])
+
+    def test_character_limits_and_quota(self):
+        _, auth = self.register_auth("alice")
+        state = self.server.api.state
+
+        state.character_max_avatar_bytes = 10
+        code, data = self.request(
+            "POST", "/api/v1/characters", self.character_payload(), headers=auth
+        )
+        self.assertEqual(code, 413, data)
+        self.assertIn("立绘文件过大", data["message"])
+        state.character_max_avatar_bytes = backend.CHARACTER_MAX_AVATAR_BYTES
+
+        state.character_max_total_avatar_bytes = 10
+        code, data = self.request(
+            "POST", "/api/v1/characters", self.character_payload(), headers=auth
+        )
+        self.assertEqual(code, 413, data)
+        self.assertIn("总容量", data["message"])
+        state.character_max_total_avatar_bytes = 1024 * 1024
+
+        state.character_max_card_bytes = 16
+        code, data = self.request(
+            "POST", "/api/v1/characters", self.character_payload(avatar=False),
+            headers=auth,
+        )
+        self.assertEqual(code, 413, data)
+        self.assertIn("角色卡内容过大", data["message"])
+        state.character_max_card_bytes = backend.CHARACTER_MAX_CARD_BYTES
+
+        state.character_max_cards = 1
+        code, data = self.request(
+            "POST", "/api/v1/characters", self.character_payload(avatar=False),
+            headers=auth,
+        )
+        self.assertEqual(code, 200, data)
+        code, data = self.request(
+            "POST", "/api/v1/characters", self.character_payload(avatar=False),
+            headers=auth,
+        )
+        self.assertEqual(code, 400, data)
+        self.assertIn("上限", data["message"])
+
+    def test_character_delete_user_cascades(self):
+        admin = self.get_admin_auth()
+        bob_id, bob_auth = self.register_auth("bob")
+        code, created = self.request(
+            "POST", "/api/v1/characters", self.character_payload(), headers=bob_auth
+        )
+        self.assertEqual(code, 200, created)
+        cid = created["data"]["id"]
+        avatar_path = os.path.join(
+            os.path.dirname(self.db_path), "characters", str(bob_id), "%d.png" % cid
+        )
+        self.assertTrue(os.path.isfile(avatar_path))
+
+        # 管理后台详情不暴露角色卡内容。
+        code, detail = self.request("GET", "/api/v1/admin/users/%d" % bob_id)
+        self.assertEqual(code, 200)
+        dump = json.dumps(detail, ensure_ascii=False)
+        self.assertNotIn("avatarBase64", dump)
+        self.assertNotIn("银发", dump)
+
+        code, data = self.request(
+            "POST", "/api/v1/admin/users/%d/delete" % bob_id, headers=admin["auth"]
+        )
+        self.assertEqual(code, 200, data)
+        with backend.ClosingConn(backend.connect(self.db_path)) as conn:
+            count = conn.execute(
+                "SELECT COUNT(*) AS n FROM user_character_cards WHERE user_id = ?",
+                (bob_id,),
+            ).fetchone()["n"]
+        self.assertEqual(count, 0)
+        self.assertFalse(os.path.exists(avatar_path))
+
+    def test_character_privacy_existing_endpoints_ignore_card_fields(self):
+        _, auth = self.register_auth("alice")
+        code, data = self.request(
+            "POST",
+            "/api/v1/usage/heartbeat",
+            {
+                "install_id": "install-12345",
+                "session_id": "session-12345",
+                "event": "start",
+                "card": self.character_payload(avatar=False)["card"],
+                "character_card": self.character_payload(avatar=False)["card"],
+            },
+            headers=auth,
+        )
+        self.assertEqual(code, 200, data)
+        with backend.ClosingConn(backend.connect(self.db_path)) as conn:
+            count = conn.execute(
+                "SELECT COUNT(*) AS n FROM user_character_cards"
+            ).fetchone()["n"]
+        self.assertEqual(count, 0)
 
 
 if __name__ == "__main__":

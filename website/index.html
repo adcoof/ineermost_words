@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>心语 · ineermostwords — 让每一次对话，都怦然心动</title>
-<meta name="description" content="心语（ineermostwords）是一款开源的安卓 AI 角色扮演聊天应用：2–3 人多角色群聊、中英双语界面、完整角色档案与 SillyTavern V1/V2/V3 角色卡导入导出，跨会话记忆、Live2D 桌宠、双向语音，以及 AI 角色工坊。自备 API，数据留在本地。">
+<meta name="description" content="心语（ineermostwords）是一款开源的安卓 AI 角色扮演聊天应用：2–3 人多角色群聊、中英双语界面、完整角色档案与 SillyTavern V1/V2/V3 角色卡导入导出，跨会话记忆、Live2D 桌宠、双向语音，以及 AI 角色工坊。自备 API，数据默认留在本地；可选登录后主动上传角色卡到云端。">
 <meta name="theme-color" content="#07060F">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="心语 · ineermostwords">
 <meta property="og:title" content="心语 · ineermostwords — 让每一次对话，都怦然心动">
-<meta property="og:description" content="开源安卓 AI 角色扮演聊天应用：多角色群聊、中英双语、完整角色档案、SillyTavern 角色卡导入导出、跨会话记忆、Live2D 桌宠、双向语音与 AI 角色工坊。自备 API，数据全在本地。">
+<meta property="og:description" content="开源安卓 AI 角色扮演聊天应用：多角色群聊、中英双语、完整角色档案、SillyTavern 角色卡导入导出、跨会话记忆、Live2D 桌宠、双向语音与 AI 角色工坊。自备 API，数据默认留在本地；可选择主动上传角色卡到云端。">
 <meta property="og:image" content="https://ineermostwords.sigborn.xyz/assets/img/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -60,6 +60,7 @@
       <a href="#start">上手</a>
       <a href="#changelog">更新</a>
       <a href="#faq">问答</a>
+      <a href="/editor/">角色卡编辑器</a>
       <a href="/account/">账号</a>
       <a id="navAdminLink" class="btn btn--sm btn--ghost" href="/admin/" style="display:none">管理</a>
       <a class="btn btn--sm btn--primary" href="#download">
@@ -87,7 +88,7 @@
         <div class="hero__cta">
           <a class="btn btn--primary btn--lg" href="/dl/gitee" rel="noopener">
             <svg class="ico" aria-hidden="true"><use href="#i-android"/></svg>
-            <span>下载 APK · v2.3.0</span>
+            <span>下载 APK · v2.4.0</span>
             <small>Gitee 国内</small>
           </a>
           <a class="btn btn--ghost btn--lg" href="/dl/github" rel="noopener">
@@ -310,7 +311,7 @@
       <header class="sec-head reveal">
         <p class="eyebrow"><span class="dot"></span>下载</p>
         <h2>选一个离你更近的源</h2>
-        <p class="sec-head__sub">同一份 v2.3.0 安装包，两个仓库同步发布。</p>
+        <p class="sec-head__sub">同一份 v2.4.0 安装包，两个仓库同步发布。</p>
       </header>
 
       <div class="dl">
@@ -321,11 +322,11 @@
               <h3>Gitee <span class="tag-pick">国内推荐</span></h3>
               <p>国内源 · 下载更快</p>
             </div>
-            <span class="dl__badge">v2.3.0</span>
+            <span class="dl__badge">v2.4.0</span>
           </div>
           <dl class="dl__spec">
             <div><dt>安装包</dt><dd>app-release.apk</dd></div>
-            <div><dt>大小</dt><dd>约 84.4 MB</dd></div>
+            <div><dt>大小</dt><dd>约 84.9 MB</dd></div>
             <div><dt>要求</dt><dd>Android 7.0+</dd></div>
           </dl>
           <div class="dl__actions">
@@ -346,11 +347,11 @@
               <h3>GitHub</h3>
               <p>主仓库 · 完整更新日志</p>
             </div>
-            <span class="dl__badge">v2.3.0</span>
+            <span class="dl__badge">v2.4.0</span>
           </div>
           <dl class="dl__spec">
             <div><dt>安装包</dt><dd>app-release.apk</dd></div>
-            <div><dt>大小</dt><dd>约 84.4 MB</dd></div>
+            <div><dt>大小</dt><dd>约 84.9 MB</dd></div>
             <div><dt>要求</dt><dd>Android 7.0+</dd></div>
           </dl>
           <div class="dl__actions">
@@ -383,16 +384,35 @@
     <div class="wrap">
       <header class="sec-head reveal">
         <p class="eyebrow"><span class="dot"></span>更新日志</p>
-        <h2>v2.3.0 <span class="grad">官方账号与强登录门禁</span></h2>
-        <p class="sec-head__sub">2026-12-14 发布 · 账号体系 / 用户问卷 / 下载门禁 / 贴纸修正 · schema v20。</p>
+        <h2>v2.4.0 <span class="grad">批量操作、角色卡编辑器与云端同步</span></h2>
+        <p class="sec-head__sub">2026-12-18 发布 · 记忆/消息批量删除 / 回复条数与长度 / 网页角色卡编辑器 / 云端角色卡 · schema v22。</p>
       </header>
 
       <div class="log">
         <article class="log__card reveal" style="margin-bottom:16px">
+          <p class="sec-head__sub" style="margin:0 0 10px"><strong>v2.4.0 · 批量操作、角色卡编辑器与云端同步</strong></p>
+          <ul class="log__list">
+            <li><strong>记忆批量删除</strong>：角色记忆三个页签支持多选、全选、按节批量删除与清空全部记忆；后台摘要器与清空操作做代数校验，避免已删记忆被写回。</li>
+            <li><strong>消息批量删除</strong>：聊天页支持多选/全选消息并确认后批量删除（含候选回复级联清理，流式中禁用）。</li>
+            <li><strong>回复条数与长度</strong>：用户可自主设置每轮回复条数（1–8）与每条长度（20–500 字，预设 30/80/150）；支持全局默认、角色单独配置、单会话覆盖与角色列表多选批量应用，并随角色卡与云端同步。</li>
+            <li><strong>网页端角色卡编辑器</strong>：登录后可在浏览器编辑 SillyTavern V1/V2/V3 JSON 与 PNG 角色卡（档案、世界书、回复设置、立绘裁剪），支持导出与云端角色卡上传/保存/删除。</li>
+            <li><strong>云端角色卡</strong>：用户可自主选择上传角色卡到服务器（仅本人可读写，可随时删除）；App 支持上传、云端列表、导入为新角色、更新本地角色与回复设置按维度冲突合并；服务端不接收对话、记忆与 API Key。</li>
+            <li><strong>质量</strong>：schema v22，578 项测试通过，<code>flutter analyze</code> 无告警。</li>
+          </ul>
+          <div class="log__foot">
+            <span>测试用例 578 项，<code>flutter analyze</code> 无告警。</span>
+            <a class="link" href="https://github.com/adcoof/ineermost_words/releases" rel="noopener">全部版本<svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          </div>
+          <p class="sec-head__sub" style="margin-top:18px">
+            上一版 v2.3.0：官方账号与强登录门禁、用户问卷与使用统计、下载门禁、贴纸修正；schema v20；517 项测试。
+          </p>
+        </article>
+
+        <article class="log__card reveal">
           <p class="sec-head__sub" style="margin:0 0 10px"><strong>v2.3.0 · 官方账号与强登录门禁</strong></p>
           <ul class="log__list">
             <li><strong>官方账号</strong>：邮箱验证码注册、用户名/密码登录、找回密码、绑定邮箱与个人资料；App 启动需登录后才能使用，退出登录会回到登录门禁页。</li>
-            <li><strong>隐私边界</strong>：登录页明确声明 API Key、对话内容、角色卡、记忆等本地数据只保存在本机、不上传服务器；服务器仅保存账号信息与 IP、使用时长等基础统计。</li>
+            <li><strong>隐私边界</strong>：API Key、对话内容、角色记忆等本地数据只保存在本机、不会自动上传；只有用户登录后主动上传的角色卡会保存到云端（仅本人可读写，可随时删除，删除账号时一并清理）。服务器同时保存账号信息与 IP、使用时长等基础统计。</li>
             <li><strong>问卷与统计</strong>：网页账号中心与 App 均推送用户问卷，同一账号提交一次后不再弹出；App 使用心跳每 60 秒上报一次使用时长。</li>
             <li><strong>下载门禁与后台</strong>：网页下载 APK 需先注册/登录；管理员账号在首页导航栏显示「管理」按钮，管理后台支持用户封禁、禁言与角色管理。</li>
             <li><strong>贴纸修正</strong>：对照源文件名重新生成羽伊 21 张默认表情包并修正心情映射（疑惑 4、哀 3 等）。</li>
@@ -472,7 +492,7 @@
         </details>
         <details class="reveal">
           <summary>我的手机能用吗？</summary>
-          <p>需要 Android 7.0（API 24）及以上，安装包约 84.4 MB。iOS 提供实验性无签名 IPA，需要自行用 Sideloadly / AltStore / Xcode 重签名后安装。</p>
+          <p>需要 Android 7.0（API 24）及以上，安装包约 84.9 MB。iOS 提供实验性无签名 IPA，需要自行用 Sideloadly / AltStore / Xcode 重签名后安装。</p>
         </details>
       </div>
     </div>
@@ -483,7 +503,7 @@
       <img class="cta__icon" src="assets/img/icon-192.png" alt="" width="88" height="88" loading="lazy" decoding="async">
       <div class="cta__copy">
         <h2>今晚，就和一个会记得你的人说说话。</h2>
-        <p>v2.3.0 · 约 84.4 MB · Android 7.0+</p>
+        <p>v2.4.0 · 约 84.9 MB · Android 7.0+</p>
       </div>
       <div class="cta__actions">
         <a class="btn btn--primary btn--lg" href="/dl/gitee" rel="noopener">
@@ -510,6 +530,7 @@
       <a href="https://gitee.com/phantexdream/ineermost_words" rel="noopener">Gitee</a>
       <a href="#changelog">更新日志</a>
       <a href="#faq">常见问题</a>
+      <a href="/editor/">角色卡编辑器</a>
       <a href="/account/">账号中心</a>
     </nav>
     <p class="foot__legal">

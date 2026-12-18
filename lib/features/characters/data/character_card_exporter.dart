@@ -13,6 +13,7 @@ import 'package:image/image.dart' as img;
 import '../../../core/utils/png_text.dart';
 import '../domain/character.dart';
 import '../domain/lore_entry.dart';
+import '../domain/reply_settings.dart';
 
 enum CharacterCardFormat {
   v2Json('ST V2 JSON', 'json'),
@@ -45,12 +46,14 @@ class CharacterCardExporter {
     required Character character,
     required List<LoreEntry> lore,
     bool includeXinyuExtension = true,
+    CharacterReplySettings? replySettings,
   }) {
     final json = exportJsonString(
       format: CharacterCardFormat.v2Json,
       character: character,
       lore: lore,
       includeXinyuExtension: includeXinyuExtension,
+      replySettings: replySettings,
     );
     return CharacterExport(
       bytes: Uint8List.fromList(utf8.encode(json)),
@@ -67,12 +70,14 @@ class CharacterCardExporter {
     required Character character,
     required List<LoreEntry> lore,
     bool includeXinyuExtension = true,
+    CharacterReplySettings? replySettings,
   }) {
     final json = exportJsonString(
       format: CharacterCardFormat.v3Json,
       character: character,
       lore: lore,
       includeXinyuExtension: includeXinyuExtension,
+      replySettings: replySettings,
     );
     return CharacterExport(
       bytes: Uint8List.fromList(utf8.encode(json)),
@@ -90,12 +95,14 @@ class CharacterCardExporter {
     required List<LoreEntry> lore,
     required Uint8List avatarBytes,
     bool includeXinyuExtension = true,
+    CharacterReplySettings? replySettings,
   }) {
     final png = exportPngBytes(
       character: character,
       lore: lore,
       avatarBytes: avatarBytes,
       includeXinyuExtension: includeXinyuExtension,
+      replySettings: replySettings,
     );
     return CharacterExport(
       bytes: png,
@@ -113,6 +120,7 @@ class CharacterCardExporter {
     required Character character,
     required List<LoreEntry> lore,
     bool includeXinyuExtension = true,
+    CharacterReplySettings? replySettings,
   }) {
     final isV3 = format == CharacterCardFormat.v3Json;
     final data = _buildData(
@@ -120,6 +128,7 @@ class CharacterCardExporter {
       lore: lore,
       isV3: isV3,
       includeXinyuExtension: includeXinyuExtension,
+      replySettings: replySettings,
     );
     final root = <String, dynamic>{
       'spec': isV3 ? 'chara_card_v3' : 'chara_card_v2',
@@ -139,18 +148,21 @@ class CharacterCardExporter {
     required List<LoreEntry> lore,
     required Uint8List avatarBytes,
     bool includeXinyuExtension = true,
+    CharacterReplySettings? replySettings,
   }) {
     final v2 = exportJsonString(
       format: CharacterCardFormat.v2Json,
       character: character,
       lore: lore,
       includeXinyuExtension: includeXinyuExtension,
+      replySettings: replySettings,
     );
     final v3 = exportJsonString(
       format: CharacterCardFormat.v3Json,
       character: character,
       lore: lore,
       includeXinyuExtension: includeXinyuExtension,
+      replySettings: replySettings,
     );
     final png = ensurePngBytes(avatarBytes);
     return insertPngTextChunks(png, [
@@ -176,6 +188,7 @@ class CharacterCardExporter {
     required List<LoreEntry> lore,
     required bool isV3,
     required bool includeXinyuExtension,
+    CharacterReplySettings? replySettings,
   }) {
     final profile = character.profile;
     final data = <String, dynamic>{
@@ -195,6 +208,7 @@ class CharacterCardExporter {
       'extensions': _buildExtensions(
         character,
         includeXinyuExtension: includeXinyuExtension,
+        replySettings: replySettings,
       ),
     };
     if (isV3 && profile.basic.nickname.trim().isNotEmpty) {
@@ -214,14 +228,24 @@ class CharacterCardExporter {
   Map<String, dynamic> _buildExtensions(
     Character character, {
     required bool includeXinyuExtension,
+    CharacterReplySettings? replySettings,
   }) {
     final extensions = <String, dynamic>{...character.extensions.stExtensions};
     if (includeXinyuExtension) {
-      extensions['xinyu'] = <String, dynamic>{
+      final xinyu = <String, dynamic>{
         'format': 1,
         'profile': character.profile.toJson(),
         'source': character.source,
       };
+      final normalized = replySettings?.normalized();
+      if (normalized != null && !normalized.isEmpty) {
+        xinyu['reply'] = <String, dynamic>{
+          if (normalized.maxSegments != null)
+            'maxSegments': normalized.maxSegments,
+          if (normalized.maxChars != null) 'maxChars': normalized.maxChars,
+        };
+      }
+      extensions['xinyu'] = xinyu;
     } else {
       extensions.remove('xinyu');
     }

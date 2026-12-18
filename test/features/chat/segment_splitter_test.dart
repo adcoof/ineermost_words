@@ -43,10 +43,28 @@ void main() {
       expect(run(s, ['[Project] 启动\n']), '[Project] 启动\n');
     });
 
-    test('超过上限（4 段 = 3 边界）后 [P] 行按字面输出', () {
+    test('超过上限（4 段 = 3 边界）后 [P] 行被吞掉，不落字面', () {
       final s = SegmentSplitter();
       final out = run(s, ['一\n[P]\n二\n[P]\n三\n[P]\n四\n[P]\n五']);
-      expect(out, '一\n|B|二\n|B|三\n|B|四\n[P]\n五');
+      expect(out, '一\n|B|二\n|B|三\n|B|四\n五');
+    });
+
+    test('可配置段数上限（2 段 = 1 边界）', () {
+      final s = SegmentSplitter(maxSegments: 2);
+      final out = run(s, ['一\n[P]\n二\n[P]\n三']);
+      expect(out, '一\n|B|二\n三');
+    });
+
+    test('maxSegments=1 不拆分，[P] 行吞掉', () {
+      final s = SegmentSplitter(maxSegments: 1);
+      final out = run(s, ['一\n[P]\n二\n[P]\n三']);
+      expect(out, '一\n二\n三');
+    });
+
+    test('尾部孤悬 [P] 在达到上限后也丢弃', () {
+      final s = SegmentSplitter(maxSegments: 2);
+      final out = run(s, ['一\n[P]\n二\n[P]']);
+      expect(out, '一\n|B|二\n');
     });
 
     test('尾部孤悬 [P]（无换行）flush 时丢弃', () {
@@ -105,7 +123,10 @@ void main() {
       final long = List.filled(30, '这是一句用来测试的普通话。').join();
       final parts = splitLongReply(long);
       expect(parts.length, greaterThan(1));
-      expect(parts.length, lessThanOrEqualTo(SegmentSplitter.maxSegments));
+      expect(
+        parts.length,
+        lessThanOrEqualTo(SegmentSplitter.defaultMaxSegments),
+      );
       for (final p in parts) {
         expect(p.length, lessThanOrEqualTo(160)); // 两句以内
       }
@@ -126,6 +147,23 @@ void main() {
       final blob = '字' * 300;
       final parts = splitLongReply(blob);
       expect(parts, [blob]);
+    });
+
+    test('maxParts=1 不拆；自定义 maxParts/softLimit 生效', () {
+      expect(splitLongReply('第一段\n\n第二段\n\n第三段', maxParts: 1), [
+        '第一段\n\n第二段\n\n第三段',
+      ]);
+      final parts = splitLongReply('第一段\n\n第二段\n\n第三段', maxParts: 2);
+      expect(parts, hasLength(2));
+      expect(parts.first, contains('第一段'));
+      expect(parts.last, contains('第三段'));
+    });
+
+    test('softLimit 控制长单元切分粒度', () {
+      final text = List.filled(12, '这是一句用来测试的普通长句子。').join();
+      final small = splitLongReply(text, maxParts: 8, softLimit: 30);
+      final large = splitLongReply(text, maxParts: 8, softLimit: 200);
+      expect(small.length, greaterThanOrEqualTo(large.length));
     });
   });
 }

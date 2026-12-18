@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../data/local/app_database.dart';
 import '../../../l10n/app_language.dart';
+import '../../characters/domain/reply_settings.dart';
 
 /// 跨会话记忆全局开关的 KV 键。
 const kMemoryEnabledSetting = 'memory_enabled';
@@ -28,6 +29,10 @@ const int kContextWindowMax = 32768;
 const int kContextWindowStep = 512;
 const int kContextWindowOtherDefault = 1024;
 const int kContextWindowOtherMax = 8192;
+
+/// 全局默认回复条数 / 每条长度（v2.4 M3）。
+const kReplyMaxSegmentsSetting = 'reply_max_segments';
+const kReplyMaxCharsSetting = 'reply_max_chars';
 
 /// 用户资料：群聊中标识「真人」的昵称与头像路径。
 const kUserNicknameSetting = 'user_nickname';
@@ -154,6 +159,48 @@ class AppSettingsRepository {
         .insertOnConflictUpdate(
           SettingsCompanion(
             key: const Value(kContextWindowOtherTokensSetting),
+            value: Value('$value'),
+          ),
+        );
+  }
+
+  /// 每轮回复条数上限（缺省 4，clamp 1..8）。
+  Future<int> replyMaxSegments() async {
+    final q = db.select(db.settings)
+      ..where((t) => t.key.equals(kReplyMaxSegmentsSetting));
+    final row = await q.getSingleOrNull();
+    final parsed = int.tryParse(row?.value ?? '');
+    return clampReplySegments(parsed ?? kReplySegmentsDefault);
+  }
+
+  Future<void> setReplyMaxSegments(int n) async {
+    final value = clampReplySegments(n);
+    await db
+        .into(db.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion(
+            key: const Value(kReplyMaxSegmentsSetting),
+            value: Value('$value'),
+          ),
+        );
+  }
+
+  /// 每条回复字数上限（缺省 80，clamp 20..500）。
+  Future<int> replyMaxChars() async {
+    final q = db.select(db.settings)
+      ..where((t) => t.key.equals(kReplyMaxCharsSetting));
+    final row = await q.getSingleOrNull();
+    final parsed = int.tryParse(row?.value ?? '');
+    return clampReplyChars(parsed ?? kReplyCharsDefault);
+  }
+
+  Future<void> setReplyMaxChars(int n) async {
+    final value = clampReplyChars(n);
+    await db
+        .into(db.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion(
+            key: const Value(kReplyMaxCharsSetting),
             value: Value('$value'),
           ),
         );

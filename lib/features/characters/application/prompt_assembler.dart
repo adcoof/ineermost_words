@@ -22,6 +22,7 @@ import '../../chat/domain/models.dart';
 import '../domain/character.dart';
 import '../domain/lore_entry.dart';
 import '../domain/memory_fact.dart';
+import '../domain/reply_settings.dart';
 import 'memory_doc.dart';
 
 /// 跨会话原文片段（按会话分组），供提示词渲染「【会话：标题】」。
@@ -139,6 +140,61 @@ class PromptAssembler {
       '[P]\n'
       '<emotion:shy>……哼，才、才没有很开心呢';
 
+  /// 按用户选择的回复条数/长度生成输出格式规范（v2.4 M3）。
+  /// 默认 4 段 / 80 字时返回与 [tagSpecInstruction] 完全一致的旧文案。
+  static String tagSpecInstructionFor({
+    int maxSegments = kReplySegmentsDefault,
+    int maxChars = kReplyCharsDefault,
+  }) {
+    final segs = clampReplySegments(maxSegments);
+    final chars = clampReplyChars(maxChars);
+    if (segs == kReplySegmentsDefault && chars == kReplyCharsDefault) {
+      return tagSpecInstruction;
+    }
+    final sentences = replySentenceHint(chars);
+    final single = segs <= 1;
+    final b = StringBuffer('【输出格式：你在手机上聊天，像真人打字，不是在写小说】\n');
+    b.write(
+      '1. 每条消息控制在 $chars 字以内（$sentences），像真人发消息一样口语化、带语气词。'
+      '不要写环境描写、心理独白、旁白总结或剧情回顾——这些又长又像 AI。\n',
+    );
+    if (single) {
+      b.write('2. 这一轮只发一条消息，不要输出 [P] 分隔符，把想说的话自然写成一条。\n');
+    } else {
+      b.write(
+        '2. 想连着说几件事时，像真人一样拆成几条消息：段与段之间单独一行写 [P]，'
+        '一轮最多 $segs 段，每段都要短。宁可分成几条短消息，也不要堆成一大段。'
+        '[P] 只能独占一行，绝不能出现在代码块、引用或句子中间。\n',
+      );
+    }
+    b.write(
+      '3. 情绪标签穿插在台词中，界面会隐藏它、由桌宠演绎：'
+      '<emotion:happy>喜、<emotion:angry>怒、<emotion:sad>哀、<emotion:amused>乐、'
+      '<emotion:confused>疑惑、<emotion:shy>害羞、<emotion:surprised>惊讶、'
+      '<emotion:smug>得意、<emotion:speechless>无语、<emotion:scared>害怕、'
+      '<emotion:crying>哭泣、<emotion:loving>心动、<emotion:thinking>思考、'
+      '<emotion:sleepy>困倦；'
+      '动作标签：<action:wave>、<action:nod>、<action:shake_head>'
+      '（英文小写，下划线分词）。\n',
+    );
+    b.write(
+      '4. 每条回复的情绪标签不超过 2 个，放在情绪最明显的位置；'
+      '标签自包含，不需要闭合、不需要结束标记。'
+      '除上述标签外不要输出任何其他标记或解释。\n',
+    );
+    b.write('示例（这就是你该有的说话节奏）：\n');
+    if (single) {
+      b.write('<emotion:amused>诶？你居然还记得呀，我还以为你早忘了');
+    } else {
+      b.write(
+        '<emotion:amused>诶？你居然还记得呀，我还以为你早忘了\n'
+        '[P]\n'
+        '<emotion:shy>……哼，才、才没有很开心呢',
+      );
+    }
+    return b.toString();
+  }
+
   /// 兼容旧签名；默认预算下等价于 [assembleDetailed] 的 messages。
   List<ApiMessage> assemble({
     required Character character,
@@ -153,6 +209,8 @@ class PromptAssembler {
     int tokenBudget = 4096,
     int otherTokenBudget = 1024,
     int reservedTokens = 0,
+    int replyMaxSegments = kReplySegmentsDefault,
+    int replyMaxChars = kReplyCharsDefault,
   }) => assembleDetailed(
     character: character,
     history: history,
@@ -166,6 +224,8 @@ class PromptAssembler {
     tokenBudget: tokenBudget,
     otherTokenBudget: otherTokenBudget,
     reservedTokens: reservedTokens,
+    replyMaxSegments: replyMaxSegments,
+    replyMaxChars: replyMaxChars,
   ).messages;
 
   /// 组装并返回分类用量，供聊天页展示。
@@ -182,6 +242,8 @@ class PromptAssembler {
     int tokenBudget = 4096,
     int otherTokenBudget = 1024,
     int reservedTokens = 0,
+    int replyMaxSegments = kReplySegmentsDefault,
+    int replyMaxChars = kReplyCharsDefault,
   }) {
     final currentTime = now ?? DateTime.now();
     final system = <ApiMessage>[];
@@ -374,7 +436,13 @@ class PromptAssembler {
 
     // 回复风格规范放在最后一条 system（v8.1）：离当前对话最近，
     // 最不容易被前面的长文本淹没——短回复/分段指令的命中率最高。
-    const tagMsg = ApiMessage(role: 'system', content: tagSpecInstruction);
+    final tagMsg = ApiMessage(
+      role: 'system',
+      content: tagSpecInstructionFor(
+        maxSegments: replyMaxSegments,
+        maxChars: replyMaxChars,
+      ),
+    );
     system.add(tagMsg);
     systemTokens += _cost(tagMsg.content);
 

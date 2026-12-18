@@ -1,6 +1,8 @@
-/// 心语官方服务器（ineermostwords）API 客户端：账号登录、问卷、使用心跳。
+/// 心语官方服务器（ineermostwords）API 客户端：账号登录、问卷、使用心跳、
+/// 以及用户主动上传的云端角色卡（v2.4）。
 ///
-/// 只与官方服务器通信；本机角色卡、对话、API Key 等数据不会上传。
+/// 只与官方服务器通信；对话内容、角色记忆、API Key 等本地数据不会上传，
+/// 角色卡仅在用户显式点击「上传到云端 / 保存到云端」时发送。
 library;
 
 import 'package:dio/dio.dart';
@@ -66,7 +68,10 @@ class ServerClient {
         : null,
   );
 
-  Map<String, dynamic> _unwrapEnvelope(dynamic raw, {String fallback = '请求失败'}) {
+  Map<String, dynamic> _unwrapEnvelope(
+    dynamic raw, {
+    String fallback = '请求失败',
+  }) {
     final body = _asMap(raw);
     if (body['code'] == 200) {
       return _asMap(body['data']);
@@ -86,7 +91,10 @@ class ServerClient {
       );
       return _unwrapEnvelope(res.data, fallback: '登录失败');
     } on DioException catch (e) {
-      throw ServerApiException(_extractMessage(e), status: e.response?.statusCode);
+      throw ServerApiException(
+        _extractMessage(e),
+        status: e.response?.statusCode,
+      );
     }
   }
 
@@ -99,7 +107,10 @@ class ServerClient {
       );
       _unwrapEnvelope(res.data, fallback: '发送验证码失败');
     } on DioException catch (e) {
-      throw ServerApiException(_extractMessage(e), status: e.response?.statusCode);
+      throw ServerApiException(
+        _extractMessage(e),
+        status: e.response?.statusCode,
+      );
     }
   }
 
@@ -122,7 +133,10 @@ class ServerClient {
       );
       return _unwrapEnvelope(res.data, fallback: '注册失败');
     } on DioException catch (e) {
-      throw ServerApiException(_extractMessage(e), status: e.response?.statusCode);
+      throw ServerApiException(
+        _extractMessage(e),
+        status: e.response?.statusCode,
+      );
     }
   }
 
@@ -135,7 +149,10 @@ class ServerClient {
       );
       _unwrapEnvelope(res.data, fallback: '发送验证码失败');
     } on DioException catch (e) {
-      throw ServerApiException(_extractMessage(e), status: e.response?.statusCode);
+      throw ServerApiException(
+        _extractMessage(e),
+        status: e.response?.statusCode,
+      );
     }
   }
 
@@ -152,7 +169,10 @@ class ServerClient {
       );
       _unwrapEnvelope(res.data, fallback: '重置密码失败');
     } on DioException catch (e) {
-      throw ServerApiException(_extractMessage(e), status: e.response?.statusCode);
+      throw ServerApiException(
+        _extractMessage(e),
+        status: e.response?.statusCode,
+      );
     }
   }
 
@@ -165,7 +185,10 @@ class ServerClient {
       );
       return _unwrapEnvelope(res.data, fallback: '获取用户信息失败');
     } on DioException catch (e) {
-      throw ServerApiException(_extractMessage(e), status: e.response?.statusCode);
+      throw ServerApiException(
+        _extractMessage(e),
+        status: e.response?.statusCode,
+      );
     }
   }
 
@@ -187,7 +210,10 @@ class ServerClient {
       final survey = body['survey'];
       return survey is Map ? Map<String, dynamic>.from(survey) : null;
     } on DioException catch (e) {
-      throw ServerApiException(_extractMessage(e), status: e.response?.statusCode);
+      throw ServerApiException(
+        _extractMessage(e),
+        status: e.response?.statusCode,
+      );
     }
   }
 
@@ -210,7 +236,132 @@ class ServerClient {
         options: _authOptions(token),
       );
     } on DioException catch (e) {
-      throw ServerApiException(_extractMessage(e), status: e.response?.statusCode);
+      throw ServerApiException(
+        _extractMessage(e),
+        status: e.response?.statusCode,
+      );
+    }
+  }
+
+  Options _characterAuthOptions(String? token) => Options(
+    headers: token != null && token.trim().isNotEmpty
+        ? {'Authorization': 'Bearer ${token.trim()}'}
+        : null,
+    sendTimeout: const Duration(seconds: 30),
+    receiveTimeout: const Duration(seconds: 30),
+  );
+
+  // ---------- 云端角色卡（v2.4，全部需登录且仅本人数据） ----------
+
+  Future<List<Map<String, dynamic>>> listCharacters(String token) async {
+    try {
+      final res = await _dio.get<dynamic>(
+        '/characters',
+        options: _characterAuthOptions(token),
+      );
+      final data = _unwrapEnvelope(res.data, fallback: '获取云端角色卡失败');
+      final raw = data['characters'];
+      if (raw is! List) return const [];
+      return [
+        for (final item in raw)
+          if (item is Map) Map<String, dynamic>.from(item),
+      ];
+    } on DioException catch (e) {
+      throw ServerApiException(
+        _extractMessage(e),
+        status: e.response?.statusCode,
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> createCharacter(
+    String token, {
+    required String name,
+    required String format,
+    required Map<String, dynamic> card,
+    String? avatarBase64,
+  }) async {
+    try {
+      final res = await _dio.post<dynamic>(
+        '/characters',
+        data: {
+          'name': name,
+          'format': format,
+          'card': card,
+          if (avatarBase64 != null && avatarBase64.isNotEmpty)
+            'avatarBase64': avatarBase64,
+        },
+        options: _characterAuthOptions(token),
+      );
+      return _unwrapEnvelope(res.data, fallback: '上传角色卡失败');
+    } on DioException catch (e) {
+      throw ServerApiException(
+        _extractMessage(e),
+        status: e.response?.statusCode,
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> characterDetail(String token, int id) async {
+    try {
+      final res = await _dio.get<dynamic>(
+        '/characters/$id',
+        options: _characterAuthOptions(token),
+      );
+      return _unwrapEnvelope(res.data, fallback: '获取云端角色卡失败');
+    } on DioException catch (e) {
+      throw ServerApiException(
+        _extractMessage(e),
+        status: e.response?.statusCode,
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> updateCharacter(
+    String token,
+    int id, {
+    required int revision,
+    String? name,
+    String? format,
+    Map<String, dynamic>? card,
+    String? avatarBase64,
+    bool removeAvatar = false,
+  }) async {
+    try {
+      final payload = <String, dynamic>{'revision': revision};
+      if (name != null) payload['name'] = name;
+      if (format != null) payload['format'] = format;
+      if (card != null) payload['card'] = card;
+      if (avatarBase64 != null && avatarBase64.isNotEmpty) {
+        payload['avatarBase64'] = avatarBase64;
+      }
+      if (removeAvatar) payload['removeAvatar'] = true;
+      final res = await _dio.put<dynamic>(
+        '/characters/$id',
+        data: payload,
+        options: _characterAuthOptions(token),
+      );
+      return _unwrapEnvelope(res.data, fallback: '更新云端角色卡失败');
+    } on DioException catch (e) {
+      throw ServerApiException(
+        _extractMessage(e),
+        status: e.response?.statusCode,
+      );
+    }
+  }
+
+  Future<void> deleteCharacter(String token, int id) async {
+    try {
+      final res = await _dio.delete<dynamic>(
+        '/characters/$id',
+        options: _characterAuthOptions(token),
+      );
+      _unwrapEnvelope(res.data, fallback: '删除云端角色卡失败');
+    } on DioException catch (e) {
+      throw ServerApiException(
+        _extractMessage(e),
+        status: e.response?.statusCode,
+      );
     }
   }
 

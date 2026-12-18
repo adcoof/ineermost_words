@@ -19,9 +19,11 @@ import '../../../app/providers.dart';
 import '../../../core/utils/image_utils.dart';
 import '../../../core/widgets/glass.dart';
 import '../../characters/domain/character.dart';
+import '../../characters/domain/reply_settings.dart';
 import '../../characters/presentation/character_avatar.dart';
 import '../../characters/presentation/character_memory_page.dart';
 import '../../characters/presentation/image_crop_page.dart';
+import '../../characters/presentation/reply_settings_fields.dart';
 import '../../pet/domain/pet_model.dart';
 import '../../pet/presentation/pet_overlay.dart';
 import '../../voice/application/voice_orchestrator.dart';
@@ -53,6 +55,118 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   /// 输入栏高度：只取键盘收起时的值，键盘弹出时背景板保持不动。
   final GlobalKey _inputBarKey = GlobalKey();
   double _inputBarHeight = 0;
+
+  // 消息多选删除（v2.4 M2）。
+  var _selecting = false;
+  final Set<String> _selectedMessageIds = <String>{};
+  List<String> _selectableMessageIds = const [];
+
+  void _enterSelection({String? messageId}) {
+    if (ref.read(chatControllerProvider).isStreaming) return;
+    if (ref.read(chatControllerProvider).conversationId == null) return;
+    setState(() {
+      _selecting = true;
+      _selectedMessageIds.clear();
+      if (messageId != null && _selectableMessageIds.contains(messageId)) {
+        _selectedMessageIds.add(messageId);
+      }
+    });
+  }
+
+  void _exitSelection() {
+    if (!_selecting) return;
+    setState(() {
+      _selecting = false;
+      _selectedMessageIds.clear();
+    });
+  }
+
+  void _toggleMessageSelection(String id) {
+    if (!_selectableMessageIds.contains(id)) return;
+    setState(() {
+      if (!_selectedMessageIds.remove(id)) _selectedMessageIds.add(id);
+    });
+  }
+
+  bool get _allMessagesSelected =>
+      _selectableMessageIds.isNotEmpty &&
+      _selectableMessageIds.every(_selectedMessageIds.contains);
+
+  void _toggleSelectAllMessages() {
+    final all = _selectableMessageIds;
+    setState(() {
+      final clear = _allMessagesSelected;
+      _selectedMessageIds.clear();
+      if (!clear) _selectedMessageIds.addAll(all);
+    });
+  }
+
+  Future<void> _openReplySettingsSheet(String conversationId) async {
+    final chatRepo = ref.read(chatRepositoryProvider);
+    final characterRepo = ref.read(characterRepositoryProvider);
+    final settingsRepo = ref.read(appSettingsRepositoryProvider);
+    final conv = await chatRepo.getConversation(conversationId);
+    if (conv == null) return;
+    final globalSegments = await settingsRepo.replyMaxSegments();
+    final globalChars = await settingsRepo.replyMaxChars();
+    final characterSettings = conv.characterId == null
+        ? null
+        : await characterRepo.getCharacterReplySettings(conv.characterId!);
+    if (!mounted) return;
+    final result =
+        await showModalBottomSheet<({int? maxSegments, int? maxChars})>(
+          context: context,
+          showDragHandle: true,
+          isScrollControlled: true,
+          builder: (_) => _ConversationReplySheet(
+            initialSegments: conv.replyMaxSegments,
+            initialChars: conv.replyMaxChars,
+            characterSettings: characterSettings,
+            globalSegments: globalSegments,
+            globalChars: globalChars,
+          ),
+        );
+    if (result == null) return;
+    await chatRepo.setConversationReplySettings(
+      conversationId,
+      maxSegments: result.maxSegments,
+      maxChars: result.maxChars,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: AppText('已保存回复设置，下一条回复生效')));
+  }
+
+  Future<void> _deleteSelectedMessages() async {
+    final ids = _selectedMessageIds.toList();
+    if (ids.isEmpty) return;
+    final conversationId = ref.read(chatControllerProvider).conversationId;
+    if (conversationId == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(trArgs('删除选中的 {n} 条消息？', {'n': '${ids.length}'})),
+        content: const AppText('删除后不可恢复；若删除用户消息，不会自动重发。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const AppText('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const AppText('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref.read(chatRepositoryProvider).deleteMessages(conversationId, ids);
+    if (!mounted) return;
+    setState(() {
+      _selecting = false;
+      _selectedMessageIds.clear();
+    });
+  }
 
   @override
   void initState() {
@@ -160,58 +274,94 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 boxShadow: null,
               ),
             ),
-            title: _ChatTitle(
-              key: ValueKey('chat-title-$_groupRevision'),
-              conversationId: conversationId,
-              onOpenRoster: conversationId == null
-                  ? null
-                  : () => _openRoster(conversationId),
-            ),
-            actions: [
-              ContextUsageChip(usage: ui.contextUsage),
-              _VoiceToggle(conversationId: conversationId),
-              // 窄屏（360dp）下顶栏放不下 5 个动作：换开场白/背景板/桌宠收进更多菜单。
-              PopupMenuButton<String>(
-                tooltip: tr('更多'),
-                onSelected: (value) async {
-                  switch (value) {
-                    case 'greeting':
-                      await _cycleGreeting();
-                      break;
-                    case 'background':
-                      await _pickBackground(ref, conversationId!);
-                      break;
-                    case 'pet':
-                      await _pickPetModel(context, ref, conversationId!);
-                      break;
-                  }
-                },
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'greeting',
-                    enabled: conversationId != null,
-                    child: const AppText('换开场白'),
+            leading: _selecting
+                ? IconButton(
+                    tooltip: tr('取消'),
+                    icon: const Icon(Icons.close),
+                    onPressed: _exitSelection,
+                  )
+                : null,
+            title: _selecting
+                ? Text(
+                    trArgs('已选 {n} 条', {'n': '${_selectedMessageIds.length}'}),
+                  )
+                : _ChatTitle(
+                    key: ValueKey('chat-title-$_groupRevision'),
+                    conversationId: conversationId,
+                    onOpenRoster: conversationId == null
+                        ? null
+                        : () => _openRoster(conversationId),
                   ),
-                  PopupMenuItem(
-                    value: 'background',
-                    enabled: conversationId != null,
-                    child: const AppText('背景板'),
-                  ),
-                  PopupMenuItem(
-                    value: 'pet',
-                    enabled: conversationId != null,
-                    child: const AppText('桌宠'),
-                  ),
-                ],
-              ),
-              if (ui.isStreaming)
-                IconButton(
-                  tooltip: tr('停止'),
-                  icon: const Icon(Icons.stop_circle_outlined),
-                  onPressed: () =>
-                      ref.read(chatControllerProvider.notifier).stop(),
-                ),
-            ],
+            actions: _selecting
+                ? [
+                    TextButton(
+                      onPressed: _selectableMessageIds.isEmpty
+                          ? null
+                          : _toggleSelectAllMessages,
+                      child: AppText(_allMessagesSelected ? '取消全选' : '全选'),
+                    ),
+                  ]
+                : [
+                    ContextUsageChip(usage: ui.contextUsage),
+                    _VoiceToggle(conversationId: conversationId),
+                    // 窄屏（360dp）下顶栏放不下 5 个动作：换开场白/背景板/桌宠收进更多菜单。
+                    PopupMenuButton<String>(
+                      tooltip: tr('更多'),
+                      onSelected: (value) async {
+                        switch (value) {
+                          case 'select':
+                            _enterSelection();
+                            break;
+                          case 'reply':
+                            await _openReplySettingsSheet(conversationId!);
+                            break;
+                          case 'greeting':
+                            await _cycleGreeting();
+                            break;
+                          case 'background':
+                            await _pickBackground(ref, conversationId!);
+                            break;
+                          case 'pet':
+                            await _pickPetModel(context, ref, conversationId!);
+                            break;
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'select',
+                          enabled: conversationId != null && !ui.isStreaming,
+                          child: const AppText('批量选择'),
+                        ),
+                        PopupMenuItem(
+                          value: 'reply',
+                          enabled: conversationId != null,
+                          child: const AppText('回复设置'),
+                        ),
+                        PopupMenuItem(
+                          value: 'greeting',
+                          enabled: conversationId != null,
+                          child: const AppText('换开场白'),
+                        ),
+                        PopupMenuItem(
+                          value: 'background',
+                          enabled: conversationId != null,
+                          child: const AppText('背景板'),
+                        ),
+                        PopupMenuItem(
+                          value: 'pet',
+                          enabled: conversationId != null,
+                          child: const AppText('桌宠'),
+                        ),
+                      ],
+                    ),
+                    if (ui.isStreaming)
+                      IconButton(
+                        tooltip: tr('停止'),
+                        icon: const Icon(Icons.stop_circle_outlined),
+                        onPressed: () =>
+                            ref.read(chatControllerProvider.notifier).stop(),
+                      ),
+                  ],
           ),
           body: Stack(
             children: [
@@ -222,6 +372,14 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         ? const Center(child: AppText('输入第一条消息开始对话'))
                         : MessageList(
                             conversationId: conversationId,
+                            selecting: _selecting,
+                            selectedIds: _selectedMessageIds,
+                            onToggleSelect: _toggleMessageSelection,
+                            onEnterSelection: (id) =>
+                                _enterSelection(messageId: id),
+                            onSelectableMessagesChanged: (ids) {
+                              _selectableMessageIds = ids;
+                            },
                             onBranch: (messageId) async {
                               final newId = await ref
                                   .read(chatControllerProvider.notifier)
@@ -236,10 +394,18 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                             },
                           ),
                   ),
-                  ChatInputBar(key: _inputBarKey),
+                  if (_selecting)
+                    _MessageSelectionBar(
+                      count: _selectedMessageIds.length,
+                      onDelete: _selectedMessageIds.isEmpty
+                          ? null
+                          : _deleteSelectedMessages,
+                    )
+                  else
+                    ChatInputBar(key: _inputBarKey),
                 ],
               ),
-              if (conversationId != null)
+              if (conversationId != null && !_selecting)
                 Positioned(
                   right: 0,
                   bottom: 76,
@@ -694,6 +860,155 @@ class _ChatTitleState extends ConsumerState<_ChatTitle> {
           ),
         );
       },
+    );
+  }
+}
+
+/// 会话级回复设置弹层：每维度可跟随角色/全局或本会话单独设置。
+class _ConversationReplySheet extends StatefulWidget {
+  final int? initialSegments;
+  final int? initialChars;
+  final CharacterReplySettings? characterSettings;
+  final int globalSegments;
+  final int globalChars;
+
+  const _ConversationReplySheet({
+    required this.initialSegments,
+    required this.initialChars,
+    required this.characterSettings,
+    required this.globalSegments,
+    required this.globalChars,
+  });
+
+  @override
+  State<_ConversationReplySheet> createState() =>
+      _ConversationReplySheetState();
+}
+
+class _ConversationReplySheetState extends State<_ConversationReplySheet> {
+  late int? _segments = widget.initialSegments;
+  late int? _chars = widget.initialChars;
+
+  int get _inheritedSegments =>
+      widget.characterSettings?.maxSegments ?? widget.globalSegments;
+
+  int get _inheritedChars =>
+      widget.characterSettings?.maxChars ?? widget.globalChars;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          16 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppText('回复设置', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 4),
+              AppText(
+                '仅本会话生效；关闭开关则跟随角色配置或全局默认。',
+                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const AppText('每轮回复条数'),
+                subtitle: Text(
+                  _segments == null
+                      ? trArgs('跟随角色/全局（{n} 条）', {'n': '$_inheritedSegments'})
+                      : trArgs('本会话单独设置（{n} 条）', {'n': '$_segments'}),
+                ),
+                value: _segments != null,
+                onChanged: (on) =>
+                    setState(() => _segments = on ? _inheritedSegments : null),
+              ),
+              if (_segments != null)
+                ReplySegmentsStepper(
+                  value: _segments!,
+                  onChanged: (v) => setState(() => _segments = v),
+                ),
+              const Divider(),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const AppText('每条回复长度'),
+                subtitle: Text(
+                  _chars == null
+                      ? trArgs('跟随角色/全局（{n} 字）', {'n': '$_inheritedChars'})
+                      : trArgs('本会话单独设置（{n} 字）', {'n': '$_chars'}),
+                ),
+                value: _chars != null,
+                onChanged: (on) =>
+                    setState(() => _chars = on ? _inheritedChars : null),
+              ),
+              if (_chars != null)
+                ReplyCharsSelector(
+                  value: _chars!,
+                  onChanged: (v) => setState(() => _chars = v),
+                ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _segments = null;
+                      _chars = null;
+                    }),
+                    child: const AppText('恢复跟随'),
+                  ),
+                  const Spacer(),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context, (
+                      maxSegments: _segments,
+                      maxChars: _chars,
+                    )),
+                    child: const AppText('保存'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 消息多选底部操作条：替代输入栏，右侧「删除 (n)」。
+class _MessageSelectionBar extends StatelessWidget {
+  final int count;
+  final VoidCallback? onDelete;
+
+  const _MessageSelectionBar({required this.count, this.onDelete});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: Row(
+          children: [
+            const Spacer(),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: scheme.error,
+                foregroundColor: scheme.onError,
+              ),
+              onPressed: onDelete,
+              child: Text(trArgs('删除 ({n})', {'n': '$count'})),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

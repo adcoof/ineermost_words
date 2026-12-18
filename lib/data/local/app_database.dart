@@ -26,6 +26,8 @@ part 'app_database.g.dart';
     LoreEntries,
     ConversationParticipants,
     CharacterVersions,
+    CharacterReplyOverrides,
+    CharacterCloudLinks,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -35,7 +37,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 20;
+  int get schemaVersion => 22;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -161,6 +163,16 @@ class AppDatabase extends _$AppDatabase {
             conversationParticipants.apiProfileId,
           );
         }
+      }
+      // v21：回复条数/长度覆盖（v2.4 M3）。conversations 从 v1 起存在。
+      if (from < 21) {
+        await m.addColumn(conversations, conversations.replyMaxSegments);
+        await m.addColumn(conversations, conversations.replyMaxChars);
+        await m.createTable(characterReplyOverrides);
+      }
+      // v22：本地角色 ↔ 云端角色卡关联（v2.4 M6）。
+      if (from < 22) {
+        await m.createTable(characterCloudLinks);
       }
     },
   );

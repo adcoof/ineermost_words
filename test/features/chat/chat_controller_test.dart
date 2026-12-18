@@ -346,6 +346,53 @@ void main() {
     expect(replies.every((m) => m.status == MessageStatus.done), isTrue);
   });
 
+  test('回复条数/长度：角色配置生效，会话覆盖优先，超上限 [P] 被吞掉', () async {
+    final charRepo = CharacterRepository(db);
+    await charRepo.save(
+      Character(
+        id: 'ch1',
+        name: '小雨',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      ),
+    );
+    await charRepo.setCharacterReplySettings(
+      'ch1',
+      maxSegments: 2,
+      maxChars: 30,
+    );
+    final conv = await chatRepo.createConversation(
+      apiProfileId: 'p1',
+      characterId: 'ch1',
+    );
+    controller.bindConversation(conv.id);
+
+    api.responses = [text('第一段\n[P]\n第二段\n[P]\n第三段\n')];
+    await controller.send('hi');
+    var replies = await assistantMessages();
+    expect(replies, hasLength(2));
+    expect(replies[0].content.trim(), '第一段');
+    expect(replies[1].content.trim(), '第二段\n第三段');
+    var tagMsg = api.sentMessages[0].lastWhere((m) => m.role == 'system');
+    expect(tagMsg.content, contains('最多 2 段'));
+    expect(tagMsg.content, contains('30 字以内'));
+
+    // 会话覆盖：1 段 / 150 字，优先于角色配置。
+    await chatRepo.setConversationReplySettings(
+      conv.id,
+      maxSegments: 1,
+      maxChars: 150,
+    );
+    api.responses = [text('甲\n[P]\n乙\n')];
+    await controller.send('再来');
+    replies = await assistantMessages();
+    expect(replies, hasLength(3));
+    expect(replies.last.content.trim(), '甲\n乙');
+    tagMsg = api.sentMessages[1].lastWhere((m) => m.role == 'system');
+    expect(tagMsg.content, contains('只发一条消息'));
+    expect(tagMsg.content, contains('150 字以内'));
+  });
+
   group('候选回复 / 重新生成 / 编辑 / 开场白（v14）', () {
     test('重新生成：旧正文落候选，新正文成为当前候选', () async {
       final conv = await chatRepo.createConversation(apiProfileId: profile.id);

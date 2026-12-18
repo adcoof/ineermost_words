@@ -6,10 +6,12 @@
 - 用户意愿调查（问卷获取 / 提交 / 汇总 / 导出）
 - 使用数据统计（安装 ID、IP、使用时长、版本、平台）
 - 官方公告（客户端拉取 + 管理接口）
+- 云端角色卡（v1.1）：用户登录后**主动上传**的角色卡 JSON 与立绘，仅本人可读写
 
-**隐私边界（硬约束）：**
+**隐私边界（硬约束，v1.1 更新）：**
 
-- 服务端**不接收、不存储**用户的 API Key、对话内容、角色卡、记忆、设置等本地数据。
+- 服务端**只存储用户主动上传的云端角色卡**（角色卡 JSON + 立绘文件）；**绝不接收**用户的 API Key、对话内容、角色记忆、表情包、桌宠模型、设置等其他本地数据，也不做自动上传/后台同步。
+- 云端角色卡接口全部要求登录（JWT Bearer），所有读写强制校验归属当前用户（跨用户返回 404）；管理后台不提供查看/下载用户角色卡内容的入口（仅可统计数量），删除用户时级联删除其角色卡记录与立绘文件。
 - 密码只存 PBKDF2-HMAC-SHA256 哈希；登录态用无状态 JWT（HS512，24 小时），库中不存会话表（旧 `sessions` 表启动时自动删除）；邮箱验证码存 `email_verification` 表，5 分钟有效、一次性使用、60 秒发送冷却。
 - 使用统计只记录：`install_id`（App 本地随机生成的 UUID）、`session_id`、请求 IP、User-Agent、App 版本、平台、服务端计时得到的活跃时长。客户端误传的其他字段一律忽略、不落库（有回归测试覆盖）。
 
@@ -82,6 +84,26 @@ INNERMOSTWORDS_SMTP_FROM=你的发件邮箱
 ```
 
 JWT 配置：`INNERMOSTWORDS_JWT_SECRET`（安装脚本首次自动生成）、`INNERMOSTWORDS_JWT_EXPIRATION`（默认 86400 秒）。
+
+### 云端角色卡（v1.1）
+
+所有接口都需要 `Authorization: Bearer <JWT>`（未登录/过期/非法令牌返回 401），响应沿用 `{code, message, data}` 包装格式，且只能访问当前登录用户自己的角色卡（他人卡片返回 404）。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/v1/characters` | 当前用户的角色卡列表：`{characters: [{id, name, format, revision, hasAvatar, createdAt, updatedAt}]}` |
+| POST | `/api/v1/characters` | 上传新角色卡：`{name, format?, card, avatarBase64?}`。`format` 为 `v1/v2/v3/png`（默认 `v3`）；返回详情 |
+| GET | `/api/v1/characters/<id>` | 详情：元数据 + `card`（对象）+ `avatarBase64`（无立绘为 `null`） |
+| PUT | `/api/v1/characters/<id>` | 更新：必须带 `revision`（乐观锁，不匹配返回 409「角色卡已被更新，请刷新后重试」）；可改 `name`/`format`/`card`，`avatarBase64` 为空或 `removeAvatar: true` 移除立绘；成功 revision + 1 |
+| DELETE | `/api/v1/characters/<id>` | 硬删除角色卡记录与立绘文件 |
+| GET | `/api/v1/characters/<id>/avatar` | 返回立绘 PNG 二进制（`image/png`；无立绘 404） |
+
+校验与限额（返回 400/413 可读中文错误；限额可用环境变量调整）：
+
+- `name` 1–100 字符；`card` 必须为 JSON 对象，按 UTF-8 序列化后默认 ≤ **512KB**（`INNERMOSTWORDS_CHARACTER_MAX_CARD_BYTES`）。
+- `card.extensions.xinyu.reply`（或 `card.data.extensions.xinyu.reply`）如存在则校验：`maxSegments` 为 1–8 整数、`maxChars` 为 20–500 整数。
+- 立绘：`avatarBase64` 支持 `data:image/png;base64,` 前缀；必须是合法 PNG（签名 + IHDR + IEND，尺寸 1–8192），默认 ≤ **2MB**（`INNERMOSTWORDS_CHARACTER_MAX_AVATAR_BYTES`）；单用户立绘合计默认 ≤ **20MB**（`INNERMOSTWORDS_CHARACTER_MAX_TOTAL_AVATAR_BYTES`）；每用户最多 **50** 张（`INNERMOSTWORDS_CHARACTER_MAX_CARDS`）。
+- 角色卡接口请求体上限 4MB（其余接口仍为 64KB）。立绘落盘在数据库同级的 `characters/{user_id}/{card_id}.png`，数据库只存元数据与 `card_json`。
 
 ### 公告
 
@@ -170,7 +192,7 @@ systemctl restart ineermostwords-api
 journalctl -u ineermostwords-api -n 100 --no-pager
 ```
 
-数据库：`/opt/ineermostwords-api/data/ineermostwords.db`（WAL 模式，备份时一起拷 `-wal`/`-shm` 或先 `sqlite3 ... ".backup"`）。
+数据库：`/opt/ineermostwords-api/data/ineermostwords.db`（WAL 模式，备份时一起拷 `-wal`/`-shm` 或先 `sqlite3 ... ".backup"`）。云端角色卡立绘在 `/opt/ineermostwords-api/data/characters/`，备份时与数据库一起打包。
 
 ## 部署 / 更新
 
@@ -180,6 +202,7 @@ journalctl -u ineermostwords-api -n 100 --no-pager
 | --- | --- |
 | 程序 | `/opt/ineermostwords-api/{app.py,admin.py}` |
 | 数据库 | `/opt/ineermostwords-api/data/ineermostwords.db` |
+| 云端角色卡立绘 | `/opt/ineermostwords-api/data/characters/{user_id}/{card_id}.png` |
 | 环境变量 | `/opt/ineermostwords-api/ineermostwords.env`（600，仅 root/ineermostwords 可读） |
 | systemd | `/etc/systemd/system/ineermostwords-api.service` |
 | nginx | `/www/server/panel/vhost/nginx/ineermostwords.conf` 里的 `location /api/`（仓库副本 `tool/deploy/ineermostwords.conf`） |
@@ -211,4 +234,4 @@ python app.py
 - App 端接入：账号页/登录、问卷弹窗、公告横幅、心跳上报（`install_id` 本地持久化）
 - 隐私政策与 App 内说明：明确列出收集的字段（IP、时长、版本、平台）与用途
 - IP/使用日志保留期限与定期清理脚本（如保留 90 天）
-- 更多网页功能：公告编辑（当前仅上线/下线/删除与新建）、问卷题目在线编辑、角色/内容管理
+- 更多网页功能：公告编辑（当前仅上线/下线/删除与新建）、问卷题目在线编辑、网页端角色卡编辑器（对接云端角色卡接口）

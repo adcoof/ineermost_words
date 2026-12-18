@@ -35,6 +35,25 @@ void main() {
     test('空文档返回空列表', () {
       expect(parseDocSections('   \n\n'), isEmpty);
     });
+
+    test('parseDocSectionSpans 区间与 removeDocSections 逐字保留其余内容', () {
+      const doc = '开场白\n\n# 近期\n今天去了关山\n\n# 喜好\n喜欢草莓\n\n**其他**\n第三段';
+      final spans = parseDocSectionSpans(doc);
+      expect(spans, hasLength(4));
+      expect(spans.map((s) => s.heading), [null, '近期', '喜好', '其他']);
+      expect(doc.substring(spans[0].start, spans[0].end), '开场白\n\n');
+      expect(doc.substring(spans[1].start, spans[1].end), '# 近期\n今天去了关山\n\n');
+      expect(doc.substring(spans[2].start, spans[2].end), '# 喜好\n喜欢草莓\n\n');
+      expect(doc.substring(spans[3].start, spans[3].end), '**其他**\n第三段');
+
+      expect(removeDocSections(doc, [2]), '开场白\n\n# 近期\n今天去了关山\n\n**其他**\n第三段');
+      expect(removeDocSections(doc, [0, 3]), '# 近期\n今天去了关山\n\n# 喜好\n喜欢草莓\n\n');
+    });
+
+    test('removeDocSections 越界下标忽略', () {
+      const doc = '# A\na\n# B\nb';
+      expect(removeDocSections(doc, [-1, 99]), doc);
+    });
   });
 
   testWidgets('三段切换：近期记忆 / 长期记忆 / TA眼中的你', (tester) async {
@@ -135,6 +154,166 @@ void main() {
     expect(find.text('共 0 条 · 长按可删除'), findsOneWidget);
     expect(find.text('还没有长期记忆'), findsOneWidget);
     expect(await repo.getMemoryFacts('ch1'), isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+    await db.close();
+  });
+
+  testWidgets('长期记忆多选：勾选后批量删除', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final repo = CharacterRepository(db);
+    await repo.save(
+      Character(
+        id: 'ch1',
+        name: '小雨',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      ),
+    );
+    for (var i = 1; i <= 3; i++) {
+      await repo.addMemoryFact(
+        characterId: 'ch1',
+        fact: '事实$i',
+        occurredAt: DateTime(2026, 1, i),
+        createdAt: DateTime(2026, 1, i),
+      );
+    }
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: const MaterialApp(
+          home: CharacterMemoryPage(characterId: 'ch1', characterName: '小雨'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('长期记忆'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.checklist));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 0 项'), findsOneWidget);
+    expect(find.text('共 3 条 · 点击勾选'), findsOneWidget);
+
+    await tester.tap(find.text('事实1'));
+    await tester.tap(find.text('事实3'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 2 项'), findsOneWidget);
+
+    await tester.tap(find.text('删除 (2)'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除选中的 2 条长期记忆？'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('事实1'), findsNothing);
+    expect(find.text('事实2'), findsOneWidget);
+    expect(find.text('事实3'), findsNothing);
+    final facts = await repo.getMemoryFacts('ch1');
+    expect(facts.map((f) => f.fact), ['事实2']);
+
+    await tester.pumpWidget(const SizedBox());
+    await db.close();
+  });
+
+  testWidgets('文档记忆：长按进入选择，按节删除其余内容逐字保留', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final repo = CharacterRepository(db);
+    await repo.save(
+      Character(
+        id: 'ch1',
+        name: '小雨',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      ),
+    );
+    const original = '# 近期\n今天去了关山\n\n# 喜好\n喜欢草莓\n\n**其他**\n第三段';
+    await repo.setMemory(
+      'ch1',
+      summary: original,
+      userSummary: '**画像**\n旧画像',
+      updatedAt: DateTime(2026, 1, 3),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: const MaterialApp(
+          home: CharacterMemoryPage(characterId: 'ch1', characterName: '小雨'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('喜欢草莓'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 1 项'), findsOneWidget);
+
+    await tester.tap(find.text('删除 (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除选中的 1 节内容？'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
+    await tester.pumpAndSettle();
+
+    final memory = await repo.getMemory('ch1');
+    expect(memory.summary, '# 近期\n今天去了关山\n\n**其他**\n第三段');
+    expect(memory.userSummary, '**画像**\n旧画像');
+    expect(find.text('第三段'), findsOneWidget);
+    expect(find.text('喜欢草莓'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await db.close();
+  });
+
+  testWidgets('清空全部记忆：清空事实与两篇文档', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final repo = CharacterRepository(db);
+    await repo.save(
+      Character(
+        id: 'ch1',
+        name: '小雨',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      ),
+    );
+    await repo.setMemory(
+      'ch1',
+      summary: '# 近期\n今天去了关山',
+      userSummary: '**喜好**\n喜欢草莓',
+      updatedAt: DateTime(2026, 1, 3),
+    );
+    await repo.addMemoryFact(
+      characterId: 'ch1',
+      fact: '和用户去了关山',
+      occurredAt: DateTime(2026, 1, 2),
+      createdAt: DateTime(2026, 1, 2),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: const MaterialApp(
+          home: CharacterMemoryPage(characterId: 'ch1', characterName: '小雨'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.checklist));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('清空全部记忆'));
+    await tester.pumpAndSettle();
+    expect(find.text('清空全部记忆？'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '清空'));
+    await tester.pumpAndSettle();
+
+    final memory = await repo.getMemory('ch1');
+    expect(memory.summary, '');
+    expect(memory.userSummary, '');
+    expect(memory.updatedAt, isNull);
+    expect(await repo.getMemoryFacts('ch1'), isEmpty);
+    expect(find.text('还没有记忆'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await db.close();

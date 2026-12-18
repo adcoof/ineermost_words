@@ -173,6 +173,28 @@ class $ConversationsTable extends Conversations
     requiredDuringInsert: false,
     defaultValue: const Constant(2),
   );
+  static const VerificationMeta _replyMaxSegmentsMeta = const VerificationMeta(
+    'replyMaxSegments',
+  );
+  @override
+  late final GeneratedColumn<int> replyMaxSegments = GeneratedColumn<int>(
+    'reply_max_segments',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _replyMaxCharsMeta = const VerificationMeta(
+    'replyMaxChars',
+  );
+  @override
+  late final GeneratedColumn<int> replyMaxChars = GeneratedColumn<int>(
+    'reply_max_chars',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -189,6 +211,8 @@ class $ConversationsTable extends Conversations
     branchFromMessageId,
     groupAutoReply,
     groupBanterRounds,
+    replyMaxSegments,
+    replyMaxChars,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -318,6 +342,24 @@ class $ConversationsTable extends Conversations
         ),
       );
     }
+    if (data.containsKey('reply_max_segments')) {
+      context.handle(
+        _replyMaxSegmentsMeta,
+        replyMaxSegments.isAcceptableOrUnknown(
+          data['reply_max_segments']!,
+          _replyMaxSegmentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('reply_max_chars')) {
+      context.handle(
+        _replyMaxCharsMeta,
+        replyMaxChars.isAcceptableOrUnknown(
+          data['reply_max_chars']!,
+          _replyMaxCharsMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -383,6 +425,14 @@ class $ConversationsTable extends Conversations
         DriftSqlType.int,
         data['${effectivePrefix}group_banter_rounds'],
       )!,
+      replyMaxSegments: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}reply_max_segments'],
+      ),
+      replyMaxChars: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}reply_max_chars'],
+      ),
     );
   }
 
@@ -425,6 +475,12 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
 
   /// 群聊：角色之间自动拌嘴的额外轮数（v19，0–3）。
   final int groupBanterRounds;
+
+  /// 本会话回复条数覆盖（v21）；null=跟随角色配置/全局默认。
+  final int? replyMaxSegments;
+
+  /// 本会话每条回复字数上限覆盖（v21）；null=跟随角色配置/全局默认。
+  final int? replyMaxChars;
   const ConversationRow({
     required this.id,
     required this.title,
@@ -440,6 +496,8 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     this.branchFromMessageId,
     required this.groupAutoReply,
     required this.groupBanterRounds,
+    this.replyMaxSegments,
+    this.replyMaxChars,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -468,6 +526,12 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     }
     map['group_auto_reply'] = Variable<bool>(groupAutoReply);
     map['group_banter_rounds'] = Variable<int>(groupBanterRounds);
+    if (!nullToAbsent || replyMaxSegments != null) {
+      map['reply_max_segments'] = Variable<int>(replyMaxSegments);
+    }
+    if (!nullToAbsent || replyMaxChars != null) {
+      map['reply_max_chars'] = Variable<int>(replyMaxChars);
+    }
     return map;
   }
 
@@ -497,6 +561,12 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
           : Value(branchFromMessageId),
       groupAutoReply: Value(groupAutoReply),
       groupBanterRounds: Value(groupBanterRounds),
+      replyMaxSegments: replyMaxSegments == null && nullToAbsent
+          ? const Value.absent()
+          : Value(replyMaxSegments),
+      replyMaxChars: replyMaxChars == null && nullToAbsent
+          ? const Value.absent()
+          : Value(replyMaxChars),
     );
   }
 
@@ -524,6 +594,8 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       ),
       groupAutoReply: serializer.fromJson<bool>(json['groupAutoReply']),
       groupBanterRounds: serializer.fromJson<int>(json['groupBanterRounds']),
+      replyMaxSegments: serializer.fromJson<int?>(json['replyMaxSegments']),
+      replyMaxChars: serializer.fromJson<int?>(json['replyMaxChars']),
     );
   }
   @override
@@ -544,6 +616,8 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       'branchFromMessageId': serializer.toJson<String?>(branchFromMessageId),
       'groupAutoReply': serializer.toJson<bool>(groupAutoReply),
       'groupBanterRounds': serializer.toJson<int>(groupBanterRounds),
+      'replyMaxSegments': serializer.toJson<int?>(replyMaxSegments),
+      'replyMaxChars': serializer.toJson<int?>(replyMaxChars),
     };
   }
 
@@ -562,6 +636,8 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     Value<String?> branchFromMessageId = const Value.absent(),
     bool? groupAutoReply,
     int? groupBanterRounds,
+    Value<int?> replyMaxSegments = const Value.absent(),
+    Value<int?> replyMaxChars = const Value.absent(),
   }) => ConversationRow(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -583,6 +659,12 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
         : this.branchFromMessageId,
     groupAutoReply: groupAutoReply ?? this.groupAutoReply,
     groupBanterRounds: groupBanterRounds ?? this.groupBanterRounds,
+    replyMaxSegments: replyMaxSegments.present
+        ? replyMaxSegments.value
+        : this.replyMaxSegments,
+    replyMaxChars: replyMaxChars.present
+        ? replyMaxChars.value
+        : this.replyMaxChars,
   );
   ConversationRow copyWithCompanion(ConversationsCompanion data) {
     return ConversationRow(
@@ -618,6 +700,12 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       groupBanterRounds: data.groupBanterRounds.present
           ? data.groupBanterRounds.value
           : this.groupBanterRounds,
+      replyMaxSegments: data.replyMaxSegments.present
+          ? data.replyMaxSegments.value
+          : this.replyMaxSegments,
+      replyMaxChars: data.replyMaxChars.present
+          ? data.replyMaxChars.value
+          : this.replyMaxChars,
     );
   }
 
@@ -637,7 +725,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
           ..write('parentConversationId: $parentConversationId, ')
           ..write('branchFromMessageId: $branchFromMessageId, ')
           ..write('groupAutoReply: $groupAutoReply, ')
-          ..write('groupBanterRounds: $groupBanterRounds')
+          ..write('groupBanterRounds: $groupBanterRounds, ')
+          ..write('replyMaxSegments: $replyMaxSegments, ')
+          ..write('replyMaxChars: $replyMaxChars')
           ..write(')'))
         .toString();
   }
@@ -658,6 +748,8 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     branchFromMessageId,
     groupAutoReply,
     groupBanterRounds,
+    replyMaxSegments,
+    replyMaxChars,
   );
   @override
   bool operator ==(Object other) =>
@@ -676,7 +768,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
           other.parentConversationId == this.parentConversationId &&
           other.branchFromMessageId == this.branchFromMessageId &&
           other.groupAutoReply == this.groupAutoReply &&
-          other.groupBanterRounds == this.groupBanterRounds);
+          other.groupBanterRounds == this.groupBanterRounds &&
+          other.replyMaxSegments == this.replyMaxSegments &&
+          other.replyMaxChars == this.replyMaxChars);
 }
 
 class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
@@ -694,6 +788,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
   final Value<String?> branchFromMessageId;
   final Value<bool> groupAutoReply;
   final Value<int> groupBanterRounds;
+  final Value<int?> replyMaxSegments;
+  final Value<int?> replyMaxChars;
   final Value<int> rowid;
   const ConversationsCompanion({
     this.id = const Value.absent(),
@@ -710,6 +806,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     this.branchFromMessageId = const Value.absent(),
     this.groupAutoReply = const Value.absent(),
     this.groupBanterRounds = const Value.absent(),
+    this.replyMaxSegments = const Value.absent(),
+    this.replyMaxChars = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ConversationsCompanion.insert({
@@ -727,6 +825,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     this.branchFromMessageId = const Value.absent(),
     this.groupAutoReply = const Value.absent(),
     this.groupBanterRounds = const Value.absent(),
+    this.replyMaxSegments = const Value.absent(),
+    this.replyMaxChars = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        apiProfileId = Value(apiProfileId),
@@ -747,6 +847,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     Expression<String>? branchFromMessageId,
     Expression<bool>? groupAutoReply,
     Expression<int>? groupBanterRounds,
+    Expression<int>? replyMaxSegments,
+    Expression<int>? replyMaxChars,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -766,6 +868,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
         'branch_from_message_id': branchFromMessageId,
       if (groupAutoReply != null) 'group_auto_reply': groupAutoReply,
       if (groupBanterRounds != null) 'group_banter_rounds': groupBanterRounds,
+      if (replyMaxSegments != null) 'reply_max_segments': replyMaxSegments,
+      if (replyMaxChars != null) 'reply_max_chars': replyMaxChars,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -785,6 +889,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     Value<String?>? branchFromMessageId,
     Value<bool>? groupAutoReply,
     Value<int>? groupBanterRounds,
+    Value<int?>? replyMaxSegments,
+    Value<int?>? replyMaxChars,
     Value<int>? rowid,
   }) {
     return ConversationsCompanion(
@@ -802,6 +908,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
       branchFromMessageId: branchFromMessageId ?? this.branchFromMessageId,
       groupAutoReply: groupAutoReply ?? this.groupAutoReply,
       groupBanterRounds: groupBanterRounds ?? this.groupBanterRounds,
+      replyMaxSegments: replyMaxSegments ?? this.replyMaxSegments,
+      replyMaxChars: replyMaxChars ?? this.replyMaxChars,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -855,6 +963,12 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     if (groupBanterRounds.present) {
       map['group_banter_rounds'] = Variable<int>(groupBanterRounds.value);
     }
+    if (replyMaxSegments.present) {
+      map['reply_max_segments'] = Variable<int>(replyMaxSegments.value);
+    }
+    if (replyMaxChars.present) {
+      map['reply_max_chars'] = Variable<int>(replyMaxChars.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -878,6 +992,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
           ..write('branchFromMessageId: $branchFromMessageId, ')
           ..write('groupAutoReply: $groupAutoReply, ')
           ..write('groupBanterRounds: $groupBanterRounds, ')
+          ..write('replyMaxSegments: $replyMaxSegments, ')
+          ..write('replyMaxChars: $replyMaxChars, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -8444,6 +8560,916 @@ class CharacterVersionsCompanion extends UpdateCompanion<CharacterVersionRow> {
   }
 }
 
+class $CharacterReplyOverridesTable extends CharacterReplyOverrides
+    with TableInfo<$CharacterReplyOverridesTable, CharacterReplyOverrideRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CharacterReplyOverridesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _characterIdMeta = const VerificationMeta(
+    'characterId',
+  );
+  @override
+  late final GeneratedColumn<String> characterId = GeneratedColumn<String>(
+    'character_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _replyMaxSegmentsMeta = const VerificationMeta(
+    'replyMaxSegments',
+  );
+  @override
+  late final GeneratedColumn<int> replyMaxSegments = GeneratedColumn<int>(
+    'reply_max_segments',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _replyMaxCharsMeta = const VerificationMeta(
+    'replyMaxChars',
+  );
+  @override
+  late final GeneratedColumn<int> replyMaxChars = GeneratedColumn<int>(
+    'reply_max_chars',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    characterId,
+    replyMaxSegments,
+    replyMaxChars,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'character_reply_overrides';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CharacterReplyOverrideRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('character_id')) {
+      context.handle(
+        _characterIdMeta,
+        characterId.isAcceptableOrUnknown(
+          data['character_id']!,
+          _characterIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_characterIdMeta);
+    }
+    if (data.containsKey('reply_max_segments')) {
+      context.handle(
+        _replyMaxSegmentsMeta,
+        replyMaxSegments.isAcceptableOrUnknown(
+          data['reply_max_segments']!,
+          _replyMaxSegmentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('reply_max_chars')) {
+      context.handle(
+        _replyMaxCharsMeta,
+        replyMaxChars.isAcceptableOrUnknown(
+          data['reply_max_chars']!,
+          _replyMaxCharsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {characterId};
+  @override
+  CharacterReplyOverrideRow map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CharacterReplyOverrideRow(
+      characterId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}character_id'],
+      )!,
+      replyMaxSegments: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}reply_max_segments'],
+      ),
+      replyMaxChars: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}reply_max_chars'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CharacterReplyOverridesTable createAlias(String alias) {
+    return $CharacterReplyOverridesTable(attachedDatabase, alias);
+  }
+}
+
+class CharacterReplyOverrideRow extends DataClass
+    implements Insertable<CharacterReplyOverrideRow> {
+  final String characterId;
+  final int? replyMaxSegments;
+  final int? replyMaxChars;
+  final DateTime updatedAt;
+  const CharacterReplyOverrideRow({
+    required this.characterId,
+    this.replyMaxSegments,
+    this.replyMaxChars,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['character_id'] = Variable<String>(characterId);
+    if (!nullToAbsent || replyMaxSegments != null) {
+      map['reply_max_segments'] = Variable<int>(replyMaxSegments);
+    }
+    if (!nullToAbsent || replyMaxChars != null) {
+      map['reply_max_chars'] = Variable<int>(replyMaxChars);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  CharacterReplyOverridesCompanion toCompanion(bool nullToAbsent) {
+    return CharacterReplyOverridesCompanion(
+      characterId: Value(characterId),
+      replyMaxSegments: replyMaxSegments == null && nullToAbsent
+          ? const Value.absent()
+          : Value(replyMaxSegments),
+      replyMaxChars: replyMaxChars == null && nullToAbsent
+          ? const Value.absent()
+          : Value(replyMaxChars),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory CharacterReplyOverrideRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CharacterReplyOverrideRow(
+      characterId: serializer.fromJson<String>(json['characterId']),
+      replyMaxSegments: serializer.fromJson<int?>(json['replyMaxSegments']),
+      replyMaxChars: serializer.fromJson<int?>(json['replyMaxChars']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'characterId': serializer.toJson<String>(characterId),
+      'replyMaxSegments': serializer.toJson<int?>(replyMaxSegments),
+      'replyMaxChars': serializer.toJson<int?>(replyMaxChars),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  CharacterReplyOverrideRow copyWith({
+    String? characterId,
+    Value<int?> replyMaxSegments = const Value.absent(),
+    Value<int?> replyMaxChars = const Value.absent(),
+    DateTime? updatedAt,
+  }) => CharacterReplyOverrideRow(
+    characterId: characterId ?? this.characterId,
+    replyMaxSegments: replyMaxSegments.present
+        ? replyMaxSegments.value
+        : this.replyMaxSegments,
+    replyMaxChars: replyMaxChars.present
+        ? replyMaxChars.value
+        : this.replyMaxChars,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  CharacterReplyOverrideRow copyWithCompanion(
+    CharacterReplyOverridesCompanion data,
+  ) {
+    return CharacterReplyOverrideRow(
+      characterId: data.characterId.present
+          ? data.characterId.value
+          : this.characterId,
+      replyMaxSegments: data.replyMaxSegments.present
+          ? data.replyMaxSegments.value
+          : this.replyMaxSegments,
+      replyMaxChars: data.replyMaxChars.present
+          ? data.replyMaxChars.value
+          : this.replyMaxChars,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CharacterReplyOverrideRow(')
+          ..write('characterId: $characterId, ')
+          ..write('replyMaxSegments: $replyMaxSegments, ')
+          ..write('replyMaxChars: $replyMaxChars, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(characterId, replyMaxSegments, replyMaxChars, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CharacterReplyOverrideRow &&
+          other.characterId == this.characterId &&
+          other.replyMaxSegments == this.replyMaxSegments &&
+          other.replyMaxChars == this.replyMaxChars &&
+          other.updatedAt == this.updatedAt);
+}
+
+class CharacterReplyOverridesCompanion
+    extends UpdateCompanion<CharacterReplyOverrideRow> {
+  final Value<String> characterId;
+  final Value<int?> replyMaxSegments;
+  final Value<int?> replyMaxChars;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const CharacterReplyOverridesCompanion({
+    this.characterId = const Value.absent(),
+    this.replyMaxSegments = const Value.absent(),
+    this.replyMaxChars = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CharacterReplyOverridesCompanion.insert({
+    required String characterId,
+    this.replyMaxSegments = const Value.absent(),
+    this.replyMaxChars = const Value.absent(),
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : characterId = Value(characterId),
+       updatedAt = Value(updatedAt);
+  static Insertable<CharacterReplyOverrideRow> custom({
+    Expression<String>? characterId,
+    Expression<int>? replyMaxSegments,
+    Expression<int>? replyMaxChars,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (characterId != null) 'character_id': characterId,
+      if (replyMaxSegments != null) 'reply_max_segments': replyMaxSegments,
+      if (replyMaxChars != null) 'reply_max_chars': replyMaxChars,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CharacterReplyOverridesCompanion copyWith({
+    Value<String>? characterId,
+    Value<int?>? replyMaxSegments,
+    Value<int?>? replyMaxChars,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return CharacterReplyOverridesCompanion(
+      characterId: characterId ?? this.characterId,
+      replyMaxSegments: replyMaxSegments ?? this.replyMaxSegments,
+      replyMaxChars: replyMaxChars ?? this.replyMaxChars,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (characterId.present) {
+      map['character_id'] = Variable<String>(characterId.value);
+    }
+    if (replyMaxSegments.present) {
+      map['reply_max_segments'] = Variable<int>(replyMaxSegments.value);
+    }
+    if (replyMaxChars.present) {
+      map['reply_max_chars'] = Variable<int>(replyMaxChars.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CharacterReplyOverridesCompanion(')
+          ..write('characterId: $characterId, ')
+          ..write('replyMaxSegments: $replyMaxSegments, ')
+          ..write('replyMaxChars: $replyMaxChars, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CharacterCloudLinksTable extends CharacterCloudLinks
+    with TableInfo<$CharacterCloudLinksTable, CharacterCloudLinkRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CharacterCloudLinksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _characterIdMeta = const VerificationMeta(
+    'characterId',
+  );
+  @override
+  late final GeneratedColumn<String> characterId = GeneratedColumn<String>(
+    'character_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cloudCardIdMeta = const VerificationMeta(
+    'cloudCardId',
+  );
+  @override
+  late final GeneratedColumn<int> cloudCardId = GeneratedColumn<int>(
+    'cloud_card_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cloudRevisionMeta = const VerificationMeta(
+    'cloudRevision',
+  );
+  @override
+  late final GeneratedColumn<int> cloudRevision = GeneratedColumn<int>(
+    'cloud_revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _cloudFormatMeta = const VerificationMeta(
+    'cloudFormat',
+  );
+  @override
+  late final GeneratedColumn<String> cloudFormat = GeneratedColumn<String>(
+    'cloud_format',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('v3'),
+  );
+  static const VerificationMeta _syncedAtMeta = const VerificationMeta(
+    'syncedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> syncedAt = GeneratedColumn<DateTime>(
+    'synced_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _syncedReplySegmentsMeta =
+      const VerificationMeta('syncedReplySegments');
+  @override
+  late final GeneratedColumn<int> syncedReplySegments = GeneratedColumn<int>(
+    'synced_reply_segments',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _syncedReplyCharsMeta = const VerificationMeta(
+    'syncedReplyChars',
+  );
+  @override
+  late final GeneratedColumn<int> syncedReplyChars = GeneratedColumn<int>(
+    'synced_reply_chars',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cloudHasAvatarMeta = const VerificationMeta(
+    'cloudHasAvatar',
+  );
+  @override
+  late final GeneratedColumn<bool> cloudHasAvatar = GeneratedColumn<bool>(
+    'cloud_has_avatar',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("cloud_has_avatar" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    characterId,
+    cloudCardId,
+    cloudRevision,
+    cloudFormat,
+    syncedAt,
+    syncedReplySegments,
+    syncedReplyChars,
+    cloudHasAvatar,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'character_cloud_links';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CharacterCloudLinkRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('character_id')) {
+      context.handle(
+        _characterIdMeta,
+        characterId.isAcceptableOrUnknown(
+          data['character_id']!,
+          _characterIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_characterIdMeta);
+    }
+    if (data.containsKey('cloud_card_id')) {
+      context.handle(
+        _cloudCardIdMeta,
+        cloudCardId.isAcceptableOrUnknown(
+          data['cloud_card_id']!,
+          _cloudCardIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_cloudCardIdMeta);
+    }
+    if (data.containsKey('cloud_revision')) {
+      context.handle(
+        _cloudRevisionMeta,
+        cloudRevision.isAcceptableOrUnknown(
+          data['cloud_revision']!,
+          _cloudRevisionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cloud_format')) {
+      context.handle(
+        _cloudFormatMeta,
+        cloudFormat.isAcceptableOrUnknown(
+          data['cloud_format']!,
+          _cloudFormatMeta,
+        ),
+      );
+    }
+    if (data.containsKey('synced_at')) {
+      context.handle(
+        _syncedAtMeta,
+        syncedAt.isAcceptableOrUnknown(data['synced_at']!, _syncedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_syncedAtMeta);
+    }
+    if (data.containsKey('synced_reply_segments')) {
+      context.handle(
+        _syncedReplySegmentsMeta,
+        syncedReplySegments.isAcceptableOrUnknown(
+          data['synced_reply_segments']!,
+          _syncedReplySegmentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('synced_reply_chars')) {
+      context.handle(
+        _syncedReplyCharsMeta,
+        syncedReplyChars.isAcceptableOrUnknown(
+          data['synced_reply_chars']!,
+          _syncedReplyCharsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cloud_has_avatar')) {
+      context.handle(
+        _cloudHasAvatarMeta,
+        cloudHasAvatar.isAcceptableOrUnknown(
+          data['cloud_has_avatar']!,
+          _cloudHasAvatarMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {characterId};
+  @override
+  CharacterCloudLinkRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CharacterCloudLinkRow(
+      characterId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}character_id'],
+      )!,
+      cloudCardId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}cloud_card_id'],
+      )!,
+      cloudRevision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}cloud_revision'],
+      )!,
+      cloudFormat: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cloud_format'],
+      )!,
+      syncedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}synced_at'],
+      )!,
+      syncedReplySegments: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}synced_reply_segments'],
+      ),
+      syncedReplyChars: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}synced_reply_chars'],
+      ),
+      cloudHasAvatar: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}cloud_has_avatar'],
+      )!,
+    );
+  }
+
+  @override
+  $CharacterCloudLinksTable createAlias(String alias) {
+    return $CharacterCloudLinksTable(attachedDatabase, alias);
+  }
+}
+
+class CharacterCloudLinkRow extends DataClass
+    implements Insertable<CharacterCloudLinkRow> {
+  final String characterId;
+  final int cloudCardId;
+  final int cloudRevision;
+  final String cloudFormat;
+  final DateTime syncedAt;
+
+  /// 上次同步时云端的回复设置（null=跟随全局），用于冲突检测。
+  final int? syncedReplySegments;
+  final int? syncedReplyChars;
+  final bool cloudHasAvatar;
+  const CharacterCloudLinkRow({
+    required this.characterId,
+    required this.cloudCardId,
+    required this.cloudRevision,
+    required this.cloudFormat,
+    required this.syncedAt,
+    this.syncedReplySegments,
+    this.syncedReplyChars,
+    required this.cloudHasAvatar,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['character_id'] = Variable<String>(characterId);
+    map['cloud_card_id'] = Variable<int>(cloudCardId);
+    map['cloud_revision'] = Variable<int>(cloudRevision);
+    map['cloud_format'] = Variable<String>(cloudFormat);
+    map['synced_at'] = Variable<DateTime>(syncedAt);
+    if (!nullToAbsent || syncedReplySegments != null) {
+      map['synced_reply_segments'] = Variable<int>(syncedReplySegments);
+    }
+    if (!nullToAbsent || syncedReplyChars != null) {
+      map['synced_reply_chars'] = Variable<int>(syncedReplyChars);
+    }
+    map['cloud_has_avatar'] = Variable<bool>(cloudHasAvatar);
+    return map;
+  }
+
+  CharacterCloudLinksCompanion toCompanion(bool nullToAbsent) {
+    return CharacterCloudLinksCompanion(
+      characterId: Value(characterId),
+      cloudCardId: Value(cloudCardId),
+      cloudRevision: Value(cloudRevision),
+      cloudFormat: Value(cloudFormat),
+      syncedAt: Value(syncedAt),
+      syncedReplySegments: syncedReplySegments == null && nullToAbsent
+          ? const Value.absent()
+          : Value(syncedReplySegments),
+      syncedReplyChars: syncedReplyChars == null && nullToAbsent
+          ? const Value.absent()
+          : Value(syncedReplyChars),
+      cloudHasAvatar: Value(cloudHasAvatar),
+    );
+  }
+
+  factory CharacterCloudLinkRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CharacterCloudLinkRow(
+      characterId: serializer.fromJson<String>(json['characterId']),
+      cloudCardId: serializer.fromJson<int>(json['cloudCardId']),
+      cloudRevision: serializer.fromJson<int>(json['cloudRevision']),
+      cloudFormat: serializer.fromJson<String>(json['cloudFormat']),
+      syncedAt: serializer.fromJson<DateTime>(json['syncedAt']),
+      syncedReplySegments: serializer.fromJson<int?>(
+        json['syncedReplySegments'],
+      ),
+      syncedReplyChars: serializer.fromJson<int?>(json['syncedReplyChars']),
+      cloudHasAvatar: serializer.fromJson<bool>(json['cloudHasAvatar']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'characterId': serializer.toJson<String>(characterId),
+      'cloudCardId': serializer.toJson<int>(cloudCardId),
+      'cloudRevision': serializer.toJson<int>(cloudRevision),
+      'cloudFormat': serializer.toJson<String>(cloudFormat),
+      'syncedAt': serializer.toJson<DateTime>(syncedAt),
+      'syncedReplySegments': serializer.toJson<int?>(syncedReplySegments),
+      'syncedReplyChars': serializer.toJson<int?>(syncedReplyChars),
+      'cloudHasAvatar': serializer.toJson<bool>(cloudHasAvatar),
+    };
+  }
+
+  CharacterCloudLinkRow copyWith({
+    String? characterId,
+    int? cloudCardId,
+    int? cloudRevision,
+    String? cloudFormat,
+    DateTime? syncedAt,
+    Value<int?> syncedReplySegments = const Value.absent(),
+    Value<int?> syncedReplyChars = const Value.absent(),
+    bool? cloudHasAvatar,
+  }) => CharacterCloudLinkRow(
+    characterId: characterId ?? this.characterId,
+    cloudCardId: cloudCardId ?? this.cloudCardId,
+    cloudRevision: cloudRevision ?? this.cloudRevision,
+    cloudFormat: cloudFormat ?? this.cloudFormat,
+    syncedAt: syncedAt ?? this.syncedAt,
+    syncedReplySegments: syncedReplySegments.present
+        ? syncedReplySegments.value
+        : this.syncedReplySegments,
+    syncedReplyChars: syncedReplyChars.present
+        ? syncedReplyChars.value
+        : this.syncedReplyChars,
+    cloudHasAvatar: cloudHasAvatar ?? this.cloudHasAvatar,
+  );
+  CharacterCloudLinkRow copyWithCompanion(CharacterCloudLinksCompanion data) {
+    return CharacterCloudLinkRow(
+      characterId: data.characterId.present
+          ? data.characterId.value
+          : this.characterId,
+      cloudCardId: data.cloudCardId.present
+          ? data.cloudCardId.value
+          : this.cloudCardId,
+      cloudRevision: data.cloudRevision.present
+          ? data.cloudRevision.value
+          : this.cloudRevision,
+      cloudFormat: data.cloudFormat.present
+          ? data.cloudFormat.value
+          : this.cloudFormat,
+      syncedAt: data.syncedAt.present ? data.syncedAt.value : this.syncedAt,
+      syncedReplySegments: data.syncedReplySegments.present
+          ? data.syncedReplySegments.value
+          : this.syncedReplySegments,
+      syncedReplyChars: data.syncedReplyChars.present
+          ? data.syncedReplyChars.value
+          : this.syncedReplyChars,
+      cloudHasAvatar: data.cloudHasAvatar.present
+          ? data.cloudHasAvatar.value
+          : this.cloudHasAvatar,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CharacterCloudLinkRow(')
+          ..write('characterId: $characterId, ')
+          ..write('cloudCardId: $cloudCardId, ')
+          ..write('cloudRevision: $cloudRevision, ')
+          ..write('cloudFormat: $cloudFormat, ')
+          ..write('syncedAt: $syncedAt, ')
+          ..write('syncedReplySegments: $syncedReplySegments, ')
+          ..write('syncedReplyChars: $syncedReplyChars, ')
+          ..write('cloudHasAvatar: $cloudHasAvatar')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    characterId,
+    cloudCardId,
+    cloudRevision,
+    cloudFormat,
+    syncedAt,
+    syncedReplySegments,
+    syncedReplyChars,
+    cloudHasAvatar,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CharacterCloudLinkRow &&
+          other.characterId == this.characterId &&
+          other.cloudCardId == this.cloudCardId &&
+          other.cloudRevision == this.cloudRevision &&
+          other.cloudFormat == this.cloudFormat &&
+          other.syncedAt == this.syncedAt &&
+          other.syncedReplySegments == this.syncedReplySegments &&
+          other.syncedReplyChars == this.syncedReplyChars &&
+          other.cloudHasAvatar == this.cloudHasAvatar);
+}
+
+class CharacterCloudLinksCompanion
+    extends UpdateCompanion<CharacterCloudLinkRow> {
+  final Value<String> characterId;
+  final Value<int> cloudCardId;
+  final Value<int> cloudRevision;
+  final Value<String> cloudFormat;
+  final Value<DateTime> syncedAt;
+  final Value<int?> syncedReplySegments;
+  final Value<int?> syncedReplyChars;
+  final Value<bool> cloudHasAvatar;
+  final Value<int> rowid;
+  const CharacterCloudLinksCompanion({
+    this.characterId = const Value.absent(),
+    this.cloudCardId = const Value.absent(),
+    this.cloudRevision = const Value.absent(),
+    this.cloudFormat = const Value.absent(),
+    this.syncedAt = const Value.absent(),
+    this.syncedReplySegments = const Value.absent(),
+    this.syncedReplyChars = const Value.absent(),
+    this.cloudHasAvatar = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CharacterCloudLinksCompanion.insert({
+    required String characterId,
+    required int cloudCardId,
+    this.cloudRevision = const Value.absent(),
+    this.cloudFormat = const Value.absent(),
+    required DateTime syncedAt,
+    this.syncedReplySegments = const Value.absent(),
+    this.syncedReplyChars = const Value.absent(),
+    this.cloudHasAvatar = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : characterId = Value(characterId),
+       cloudCardId = Value(cloudCardId),
+       syncedAt = Value(syncedAt);
+  static Insertable<CharacterCloudLinkRow> custom({
+    Expression<String>? characterId,
+    Expression<int>? cloudCardId,
+    Expression<int>? cloudRevision,
+    Expression<String>? cloudFormat,
+    Expression<DateTime>? syncedAt,
+    Expression<int>? syncedReplySegments,
+    Expression<int>? syncedReplyChars,
+    Expression<bool>? cloudHasAvatar,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (characterId != null) 'character_id': characterId,
+      if (cloudCardId != null) 'cloud_card_id': cloudCardId,
+      if (cloudRevision != null) 'cloud_revision': cloudRevision,
+      if (cloudFormat != null) 'cloud_format': cloudFormat,
+      if (syncedAt != null) 'synced_at': syncedAt,
+      if (syncedReplySegments != null)
+        'synced_reply_segments': syncedReplySegments,
+      if (syncedReplyChars != null) 'synced_reply_chars': syncedReplyChars,
+      if (cloudHasAvatar != null) 'cloud_has_avatar': cloudHasAvatar,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CharacterCloudLinksCompanion copyWith({
+    Value<String>? characterId,
+    Value<int>? cloudCardId,
+    Value<int>? cloudRevision,
+    Value<String>? cloudFormat,
+    Value<DateTime>? syncedAt,
+    Value<int?>? syncedReplySegments,
+    Value<int?>? syncedReplyChars,
+    Value<bool>? cloudHasAvatar,
+    Value<int>? rowid,
+  }) {
+    return CharacterCloudLinksCompanion(
+      characterId: characterId ?? this.characterId,
+      cloudCardId: cloudCardId ?? this.cloudCardId,
+      cloudRevision: cloudRevision ?? this.cloudRevision,
+      cloudFormat: cloudFormat ?? this.cloudFormat,
+      syncedAt: syncedAt ?? this.syncedAt,
+      syncedReplySegments: syncedReplySegments ?? this.syncedReplySegments,
+      syncedReplyChars: syncedReplyChars ?? this.syncedReplyChars,
+      cloudHasAvatar: cloudHasAvatar ?? this.cloudHasAvatar,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (characterId.present) {
+      map['character_id'] = Variable<String>(characterId.value);
+    }
+    if (cloudCardId.present) {
+      map['cloud_card_id'] = Variable<int>(cloudCardId.value);
+    }
+    if (cloudRevision.present) {
+      map['cloud_revision'] = Variable<int>(cloudRevision.value);
+    }
+    if (cloudFormat.present) {
+      map['cloud_format'] = Variable<String>(cloudFormat.value);
+    }
+    if (syncedAt.present) {
+      map['synced_at'] = Variable<DateTime>(syncedAt.value);
+    }
+    if (syncedReplySegments.present) {
+      map['synced_reply_segments'] = Variable<int>(syncedReplySegments.value);
+    }
+    if (syncedReplyChars.present) {
+      map['synced_reply_chars'] = Variable<int>(syncedReplyChars.value);
+    }
+    if (cloudHasAvatar.present) {
+      map['cloud_has_avatar'] = Variable<bool>(cloudHasAvatar.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CharacterCloudLinksCompanion(')
+          ..write('characterId: $characterId, ')
+          ..write('cloudCardId: $cloudCardId, ')
+          ..write('cloudRevision: $cloudRevision, ')
+          ..write('cloudFormat: $cloudFormat, ')
+          ..write('syncedAt: $syncedAt, ')
+          ..write('syncedReplySegments: $syncedReplySegments, ')
+          ..write('syncedReplyChars: $syncedReplyChars, ')
+          ..write('cloudHasAvatar: $cloudHasAvatar, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -8469,6 +9495,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $ConversationParticipantsTable(this);
   late final $CharacterVersionsTable characterVersions =
       $CharacterVersionsTable(this);
+  late final $CharacterReplyOverridesTable characterReplyOverrides =
+      $CharacterReplyOverridesTable(this);
+  late final $CharacterCloudLinksTable characterCloudLinks =
+      $CharacterCloudLinksTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -8490,6 +9520,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     loreEntries,
     conversationParticipants,
     characterVersions,
+    characterReplyOverrides,
+    characterCloudLinks,
   ];
 }
 
@@ -8509,6 +9541,8 @@ typedef $$ConversationsTableCreateCompanionBuilder =
       Value<String?> branchFromMessageId,
       Value<bool> groupAutoReply,
       Value<int> groupBanterRounds,
+      Value<int?> replyMaxSegments,
+      Value<int?> replyMaxChars,
       Value<int> rowid,
     });
 typedef $$ConversationsTableUpdateCompanionBuilder =
@@ -8527,6 +9561,8 @@ typedef $$ConversationsTableUpdateCompanionBuilder =
       Value<String?> branchFromMessageId,
       Value<bool> groupAutoReply,
       Value<int> groupBanterRounds,
+      Value<int?> replyMaxSegments,
+      Value<int?> replyMaxChars,
       Value<int> rowid,
     });
 
@@ -8606,6 +9642,16 @@ class $$ConversationsTableFilterComposer
 
   ColumnFilters<int> get groupBanterRounds => $composableBuilder(
     column: $table.groupBanterRounds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get replyMaxSegments => $composableBuilder(
+    column: $table.replyMaxSegments,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get replyMaxChars => $composableBuilder(
+    column: $table.replyMaxChars,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -8688,6 +9734,16 @@ class $$ConversationsTableOrderingComposer
     column: $table.groupBanterRounds,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get replyMaxSegments => $composableBuilder(
+    column: $table.replyMaxSegments,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get replyMaxChars => $composableBuilder(
+    column: $table.replyMaxChars,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ConversationsTableAnnotationComposer
@@ -8758,6 +9814,16 @@ class $$ConversationsTableAnnotationComposer
     column: $table.groupBanterRounds,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get replyMaxSegments => $composableBuilder(
+    column: $table.replyMaxSegments,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get replyMaxChars => $composableBuilder(
+    column: $table.replyMaxChars,
+    builder: (column) => column,
+  );
 }
 
 class $$ConversationsTableTableManager
@@ -8805,6 +9871,8 @@ class $$ConversationsTableTableManager
                 Value<String?> branchFromMessageId = const Value.absent(),
                 Value<bool> groupAutoReply = const Value.absent(),
                 Value<int> groupBanterRounds = const Value.absent(),
+                Value<int?> replyMaxSegments = const Value.absent(),
+                Value<int?> replyMaxChars = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ConversationsCompanion(
                 id: id,
@@ -8821,6 +9889,8 @@ class $$ConversationsTableTableManager
                 branchFromMessageId: branchFromMessageId,
                 groupAutoReply: groupAutoReply,
                 groupBanterRounds: groupBanterRounds,
+                replyMaxSegments: replyMaxSegments,
+                replyMaxChars: replyMaxChars,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -8839,6 +9909,8 @@ class $$ConversationsTableTableManager
                 Value<String?> branchFromMessageId = const Value.absent(),
                 Value<bool> groupAutoReply = const Value.absent(),
                 Value<int> groupBanterRounds = const Value.absent(),
+                Value<int?> replyMaxSegments = const Value.absent(),
+                Value<int?> replyMaxChars = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ConversationsCompanion.insert(
                 id: id,
@@ -8855,6 +9927,8 @@ class $$ConversationsTableTableManager
                 branchFromMessageId: branchFromMessageId,
                 groupAutoReply: groupAutoReply,
                 groupBanterRounds: groupBanterRounds,
+                replyMaxSegments: replyMaxSegments,
+                replyMaxChars: replyMaxChars,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -12875,6 +13949,522 @@ typedef $$CharacterVersionsTableProcessedTableManager =
       CharacterVersionRow,
       PrefetchHooks Function()
     >;
+typedef $$CharacterReplyOverridesTableCreateCompanionBuilder =
+    CharacterReplyOverridesCompanion Function({
+      required String characterId,
+      Value<int?> replyMaxSegments,
+      Value<int?> replyMaxChars,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$CharacterReplyOverridesTableUpdateCompanionBuilder =
+    CharacterReplyOverridesCompanion Function({
+      Value<String> characterId,
+      Value<int?> replyMaxSegments,
+      Value<int?> replyMaxChars,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$CharacterReplyOverridesTableFilterComposer
+    extends Composer<_$AppDatabase, $CharacterReplyOverridesTable> {
+  $$CharacterReplyOverridesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get characterId => $composableBuilder(
+    column: $table.characterId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get replyMaxSegments => $composableBuilder(
+    column: $table.replyMaxSegments,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get replyMaxChars => $composableBuilder(
+    column: $table.replyMaxChars,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CharacterReplyOverridesTableOrderingComposer
+    extends Composer<_$AppDatabase, $CharacterReplyOverridesTable> {
+  $$CharacterReplyOverridesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get characterId => $composableBuilder(
+    column: $table.characterId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get replyMaxSegments => $composableBuilder(
+    column: $table.replyMaxSegments,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get replyMaxChars => $composableBuilder(
+    column: $table.replyMaxChars,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CharacterReplyOverridesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CharacterReplyOverridesTable> {
+  $$CharacterReplyOverridesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get characterId => $composableBuilder(
+    column: $table.characterId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get replyMaxSegments => $composableBuilder(
+    column: $table.replyMaxSegments,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get replyMaxChars => $composableBuilder(
+    column: $table.replyMaxChars,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$CharacterReplyOverridesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CharacterReplyOverridesTable,
+          CharacterReplyOverrideRow,
+          $$CharacterReplyOverridesTableFilterComposer,
+          $$CharacterReplyOverridesTableOrderingComposer,
+          $$CharacterReplyOverridesTableAnnotationComposer,
+          $$CharacterReplyOverridesTableCreateCompanionBuilder,
+          $$CharacterReplyOverridesTableUpdateCompanionBuilder,
+          (
+            CharacterReplyOverrideRow,
+            BaseReferences<
+              _$AppDatabase,
+              $CharacterReplyOverridesTable,
+              CharacterReplyOverrideRow
+            >,
+          ),
+          CharacterReplyOverrideRow,
+          PrefetchHooks Function()
+        > {
+  $$CharacterReplyOverridesTableTableManager(
+    _$AppDatabase db,
+    $CharacterReplyOverridesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CharacterReplyOverridesTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$CharacterReplyOverridesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$CharacterReplyOverridesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> characterId = const Value.absent(),
+                Value<int?> replyMaxSegments = const Value.absent(),
+                Value<int?> replyMaxChars = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CharacterReplyOverridesCompanion(
+                characterId: characterId,
+                replyMaxSegments: replyMaxSegments,
+                replyMaxChars: replyMaxChars,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String characterId,
+                Value<int?> replyMaxSegments = const Value.absent(),
+                Value<int?> replyMaxChars = const Value.absent(),
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => CharacterReplyOverridesCompanion.insert(
+                characterId: characterId,
+                replyMaxSegments: replyMaxSegments,
+                replyMaxChars: replyMaxChars,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $CharacterReplyOverridesTable,
+                    CharacterReplyOverrideRow
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $CharacterReplyOverridesTable,
+                    CharacterReplyOverrideRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CharacterReplyOverridesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CharacterReplyOverridesTable,
+      CharacterReplyOverrideRow,
+      $$CharacterReplyOverridesTableFilterComposer,
+      $$CharacterReplyOverridesTableOrderingComposer,
+      $$CharacterReplyOverridesTableAnnotationComposer,
+      $$CharacterReplyOverridesTableCreateCompanionBuilder,
+      $$CharacterReplyOverridesTableUpdateCompanionBuilder,
+      (
+        CharacterReplyOverrideRow,
+        BaseReferences<
+          _$AppDatabase,
+          $CharacterReplyOverridesTable,
+          CharacterReplyOverrideRow
+        >,
+      ),
+      CharacterReplyOverrideRow,
+      PrefetchHooks Function()
+    >;
+typedef $$CharacterCloudLinksTableCreateCompanionBuilder =
+    CharacterCloudLinksCompanion Function({
+      required String characterId,
+      required int cloudCardId,
+      Value<int> cloudRevision,
+      Value<String> cloudFormat,
+      required DateTime syncedAt,
+      Value<int?> syncedReplySegments,
+      Value<int?> syncedReplyChars,
+      Value<bool> cloudHasAvatar,
+      Value<int> rowid,
+    });
+typedef $$CharacterCloudLinksTableUpdateCompanionBuilder =
+    CharacterCloudLinksCompanion Function({
+      Value<String> characterId,
+      Value<int> cloudCardId,
+      Value<int> cloudRevision,
+      Value<String> cloudFormat,
+      Value<DateTime> syncedAt,
+      Value<int?> syncedReplySegments,
+      Value<int?> syncedReplyChars,
+      Value<bool> cloudHasAvatar,
+      Value<int> rowid,
+    });
+
+class $$CharacterCloudLinksTableFilterComposer
+    extends Composer<_$AppDatabase, $CharacterCloudLinksTable> {
+  $$CharacterCloudLinksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get characterId => $composableBuilder(
+    column: $table.characterId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get cloudCardId => $composableBuilder(
+    column: $table.cloudCardId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get cloudRevision => $composableBuilder(
+    column: $table.cloudRevision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cloudFormat => $composableBuilder(
+    column: $table.cloudFormat,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get syncedAt => $composableBuilder(
+    column: $table.syncedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get syncedReplySegments => $composableBuilder(
+    column: $table.syncedReplySegments,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get syncedReplyChars => $composableBuilder(
+    column: $table.syncedReplyChars,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get cloudHasAvatar => $composableBuilder(
+    column: $table.cloudHasAvatar,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CharacterCloudLinksTableOrderingComposer
+    extends Composer<_$AppDatabase, $CharacterCloudLinksTable> {
+  $$CharacterCloudLinksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get characterId => $composableBuilder(
+    column: $table.characterId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get cloudCardId => $composableBuilder(
+    column: $table.cloudCardId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get cloudRevision => $composableBuilder(
+    column: $table.cloudRevision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cloudFormat => $composableBuilder(
+    column: $table.cloudFormat,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get syncedAt => $composableBuilder(
+    column: $table.syncedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get syncedReplySegments => $composableBuilder(
+    column: $table.syncedReplySegments,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get syncedReplyChars => $composableBuilder(
+    column: $table.syncedReplyChars,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get cloudHasAvatar => $composableBuilder(
+    column: $table.cloudHasAvatar,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CharacterCloudLinksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CharacterCloudLinksTable> {
+  $$CharacterCloudLinksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get characterId => $composableBuilder(
+    column: $table.characterId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get cloudCardId => $composableBuilder(
+    column: $table.cloudCardId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get cloudRevision => $composableBuilder(
+    column: $table.cloudRevision,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cloudFormat => $composableBuilder(
+    column: $table.cloudFormat,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get syncedAt =>
+      $composableBuilder(column: $table.syncedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get syncedReplySegments => $composableBuilder(
+    column: $table.syncedReplySegments,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get syncedReplyChars => $composableBuilder(
+    column: $table.syncedReplyChars,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get cloudHasAvatar => $composableBuilder(
+    column: $table.cloudHasAvatar,
+    builder: (column) => column,
+  );
+}
+
+class $$CharacterCloudLinksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CharacterCloudLinksTable,
+          CharacterCloudLinkRow,
+          $$CharacterCloudLinksTableFilterComposer,
+          $$CharacterCloudLinksTableOrderingComposer,
+          $$CharacterCloudLinksTableAnnotationComposer,
+          $$CharacterCloudLinksTableCreateCompanionBuilder,
+          $$CharacterCloudLinksTableUpdateCompanionBuilder,
+          (
+            CharacterCloudLinkRow,
+            BaseReferences<
+              _$AppDatabase,
+              $CharacterCloudLinksTable,
+              CharacterCloudLinkRow
+            >,
+          ),
+          CharacterCloudLinkRow,
+          PrefetchHooks Function()
+        > {
+  $$CharacterCloudLinksTableTableManager(
+    _$AppDatabase db,
+    $CharacterCloudLinksTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CharacterCloudLinksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CharacterCloudLinksTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$CharacterCloudLinksTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> characterId = const Value.absent(),
+                Value<int> cloudCardId = const Value.absent(),
+                Value<int> cloudRevision = const Value.absent(),
+                Value<String> cloudFormat = const Value.absent(),
+                Value<DateTime> syncedAt = const Value.absent(),
+                Value<int?> syncedReplySegments = const Value.absent(),
+                Value<int?> syncedReplyChars = const Value.absent(),
+                Value<bool> cloudHasAvatar = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CharacterCloudLinksCompanion(
+                characterId: characterId,
+                cloudCardId: cloudCardId,
+                cloudRevision: cloudRevision,
+                cloudFormat: cloudFormat,
+                syncedAt: syncedAt,
+                syncedReplySegments: syncedReplySegments,
+                syncedReplyChars: syncedReplyChars,
+                cloudHasAvatar: cloudHasAvatar,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String characterId,
+                required int cloudCardId,
+                Value<int> cloudRevision = const Value.absent(),
+                Value<String> cloudFormat = const Value.absent(),
+                required DateTime syncedAt,
+                Value<int?> syncedReplySegments = const Value.absent(),
+                Value<int?> syncedReplyChars = const Value.absent(),
+                Value<bool> cloudHasAvatar = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CharacterCloudLinksCompanion.insert(
+                characterId: characterId,
+                cloudCardId: cloudCardId,
+                cloudRevision: cloudRevision,
+                cloudFormat: cloudFormat,
+                syncedAt: syncedAt,
+                syncedReplySegments: syncedReplySegments,
+                syncedReplyChars: syncedReplyChars,
+                cloudHasAvatar: cloudHasAvatar,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CharacterCloudLinksTable, CharacterCloudLinkRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $CharacterCloudLinksTable,
+                    CharacterCloudLinkRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CharacterCloudLinksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CharacterCloudLinksTable,
+      CharacterCloudLinkRow,
+      $$CharacterCloudLinksTableFilterComposer,
+      $$CharacterCloudLinksTableOrderingComposer,
+      $$CharacterCloudLinksTableAnnotationComposer,
+      $$CharacterCloudLinksTableCreateCompanionBuilder,
+      $$CharacterCloudLinksTableUpdateCompanionBuilder,
+      (
+        CharacterCloudLinkRow,
+        BaseReferences<
+          _$AppDatabase,
+          $CharacterCloudLinksTable,
+          CharacterCloudLinkRow
+        >,
+      ),
+      CharacterCloudLinkRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -12914,4 +14504,11 @@ class $AppDatabaseManager {
       );
   $$CharacterVersionsTableTableManager get characterVersions =>
       $$CharacterVersionsTableTableManager(_db, _db.characterVersions);
+  $$CharacterReplyOverridesTableTableManager get characterReplyOverrides =>
+      $$CharacterReplyOverridesTableTableManager(
+        _db,
+        _db.characterReplyOverrides,
+      );
+  $$CharacterCloudLinksTableTableManager get characterCloudLinks =>
+      $$CharacterCloudLinksTableTableManager(_db, _db.characterCloudLinks);
 }

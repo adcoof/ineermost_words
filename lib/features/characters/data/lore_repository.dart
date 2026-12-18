@@ -87,6 +87,46 @@ class LoreRepository {
     return count;
   }
 
+  /// 用一批草稿整体替换该角色的世界书（云端同步更新用）。
+  /// `enabledFlags` 与草稿下标对应，缺省均禁用（与导入默认一致）。
+  Future<int> replaceDrafts(
+    String characterId,
+    List<LoreImportDraft> drafts, {
+    List<bool>? enabledFlags,
+  }) async {
+    var count = 0;
+    await _db.transaction(() async {
+      await (_db.delete(
+        _db.loreEntries,
+      )..where((t) => t.characterId.equals(characterId))).go();
+      for (var i = 0; i < drafts.length; i++) {
+        final draft = drafts[i];
+        final content = draft.content.trim();
+        final keys = draft.keys.where((k) => k.trim().isNotEmpty).toList();
+        if (content.isEmpty || keys.isEmpty) continue;
+        final enabled = enabledFlags != null && i < enabledFlags.length
+            ? enabledFlags[i]
+            : false;
+        await save(
+          LoreEntry(
+            id: _uuid.v4(),
+            characterId: characterId,
+            keys: keys,
+            content: content,
+            position: draft.position,
+            depth: draft.depth,
+            priority: draft.priority,
+            enabled: enabled,
+            sourceJson: draft.sourceJson,
+            createdAt: DateTime.now(),
+          ),
+        );
+        count++;
+      }
+    });
+    return count;
+  }
+
   LoreEntry _fromRow(LoreEntryRow row) {
     List<String> keys;
     try {

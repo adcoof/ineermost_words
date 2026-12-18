@@ -839,6 +839,10 @@ void main() {
           '"created_at" INTEGER NOT NULL, '
           'PRIMARY KEY ("id"))',
         );
+        // v21 会向 conversations 补回复覆盖列；建最小表即可。
+        db.execute(
+          'CREATE TABLE "conversations" ("id" TEXT NOT NULL, PRIMARY KEY ("id"))',
+        );
         db.execute('PRAGMA user_version = 19');
         db.execute(
           "INSERT INTO conversation_participants (id, conversation_id, character_id, sort_order, created_at) "
@@ -861,7 +865,96 @@ void main() {
     expect(participant.apiProfileId, 'p2');
 
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.single, db.schemaVersion); // 20
+    expect(version.data.values.single, db.schemaVersion); // 21
+    await db.close();
+  });
+
+  test('v20 → v21：会话补回复覆盖列，创建角色回复配置表', () async {
+    final executor = NativeDatabase.memory(
+      setup: (db) {
+        db.execute(
+          'CREATE TABLE "conversations" ("id" TEXT NOT NULL, PRIMARY KEY ("id"))',
+        );
+        db.execute('PRAGMA user_version = 20');
+        db.execute("INSERT INTO conversations (id) VALUES ('c1')");
+      },
+    );
+
+    final db = AppDatabase.forTesting(executor);
+    final row = await db
+        .customSelect(
+          'SELECT reply_max_segments, reply_max_chars FROM conversations '
+          "WHERE id = 'c1'",
+        )
+        .getSingle();
+    expect(row.data['reply_max_segments'], isNull);
+    expect(row.data['reply_max_chars'], isNull);
+
+    await (db.update(db.conversations)..where((t) => t.id.equals('c1'))).write(
+      const ConversationsCompanion(
+        replyMaxSegments: Value(2),
+        replyMaxChars: Value(120),
+      ),
+    );
+    final updated = await db
+        .customSelect(
+          'SELECT reply_max_segments, reply_max_chars FROM conversations '
+          "WHERE id = 'c1'",
+        )
+        .getSingle();
+    expect(updated.data['reply_max_segments'], 2);
+    expect(updated.data['reply_max_chars'], 120);
+
+    await db
+        .into(db.characterReplyOverrides)
+        .insert(
+          CharacterReplyOverridesCompanion(
+            characterId: const Value('ch1'),
+            replyMaxSegments: const Value(3),
+            replyMaxChars: const Value(40),
+            updatedAt: Value(DateTime(2026)),
+          ),
+        );
+    final override = await db.select(db.characterReplyOverrides).getSingle();
+    expect(override.replyMaxSegments, 3);
+    expect(override.replyMaxChars, 40);
+
+    final version = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, db.schemaVersion); // 22
+    await db.close();
+  });
+
+  test('v21 → v22：创建本地角色与云端角色卡关联表', () async {
+    final executor = NativeDatabase.memory(
+      setup: (db) {
+        db.execute('PRAGMA user_version = 21');
+      },
+    );
+
+    final db = AppDatabase.forTesting(executor);
+    await db
+        .into(db.characterCloudLinks)
+        .insert(
+          CharacterCloudLinksCompanion(
+            characterId: const Value('ch1'),
+            cloudCardId: const Value(42),
+            cloudRevision: const Value(3),
+            cloudFormat: const Value('v3'),
+            syncedAt: Value(DateTime(2026, 12, 18)),
+            syncedReplySegments: const Value(2),
+            syncedReplyChars: const Value(120),
+            cloudHasAvatar: const Value(true),
+          ),
+        );
+    final row = await db.select(db.characterCloudLinks).getSingle();
+    expect(row.cloudCardId, 42);
+    expect(row.cloudRevision, 3);
+    expect(row.syncedReplySegments, 2);
+    expect(row.syncedReplyChars, 120);
+    expect(row.cloudHasAvatar, isTrue);
+
+    final version = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, db.schemaVersion); // 22
     await db.close();
   });
 }

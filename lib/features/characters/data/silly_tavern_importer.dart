@@ -18,6 +18,7 @@ import 'dart:typed_data';
 import '../../../core/errors/app_exception.dart';
 import '../domain/character_extensions.dart';
 import '../domain/character_profile.dart';
+import '../domain/reply_settings.dart';
 
 /// 单个 tEXt 数据块的大小上限（防超大卡在低端设备上 OOM）。
 const int _maxChunkBytes = 16 * 1024 * 1024;
@@ -79,6 +80,9 @@ class CharacterDraft {
   /// 原始 PNG 字节（卡片本身是图片时非空），可直接存为立绘。
   final Uint8List? pngBytes;
 
+  /// 心语扩展里的角色回复条数/长度（v2.4 M3）；null=跟随全局。
+  final CharacterReplySettings? replySettings;
+
   const CharacterDraft({
     required this.name,
     required this.description,
@@ -93,6 +97,7 @@ class CharacterDraft {
     this.format = 'v1',
     this.warnings = const [],
     this.pngBytes,
+    this.replySettings,
   });
 
   int get preservedKeyCount => extensions.preservedKeyCount;
@@ -194,6 +199,7 @@ class SillyTavernImporter {
       _profileFromXinyu(data['extensions']),
       mappedProfile,
     );
+    final replySettings = _replyFromXinyu(data['extensions'], warnings);
 
     final unknownData = <String, dynamic>{
       for (final entry in data.entries)
@@ -263,7 +269,48 @@ class SillyTavernImporter {
       format: format,
       warnings: warnings,
       pngBytes: pngBytes,
+      replySettings: replySettings,
     );
+  }
+
+  /// 读取 `extensions.xinyu.reply`（v2.4 M3）：越界值夹取并告警，非法类型忽略。
+  static CharacterReplySettings? _replyFromXinyu(
+    Object? extensions,
+    List<String> warnings,
+  ) {
+    if (extensions is! Map) return null;
+    final xinyu = extensions['xinyu'];
+    if (xinyu is! Map) return null;
+    final reply = xinyu['reply'];
+    if (reply is! Map) return null;
+
+    int? parseDim(Object? raw, String label, int min, int max) {
+      if (raw == null) return null;
+      if (raw is! int) {
+        warnings.add('心语回复设置 $label 无效，已忽略');
+        return null;
+      }
+      final clamped = raw.clamp(min, max).toInt();
+      if (clamped != raw) {
+        warnings.add('心语回复设置 $label 超出范围，已调整为 $clamped');
+      }
+      return clamped;
+    }
+
+    final segs = parseDim(
+      reply['maxSegments'],
+      '每轮条数',
+      kReplySegmentsMin,
+      kReplySegmentsMax,
+    );
+    final chars = parseDim(
+      reply['maxChars'],
+      '每条长度',
+      kReplyCharsMin,
+      kReplyCharsMax,
+    );
+    if (segs == null && chars == null) return null;
+    return CharacterReplySettings(maxSegments: segs, maxChars: chars);
   }
 
   static String _formatOf(String spec, bool hasWrapper, String? keyword) {

@@ -447,7 +447,7 @@ class _ServerAuthPageState extends State<_ServerAuthPage> {
                             const SizedBox(width: 8),
                             const Expanded(
                               child: AppText(
-                                '隐私说明：你的 API Key、对话内容、角色卡、记忆等本地数据只保存在本机，不会上传服务器；服务器仅保存账号信息与 IP、使用时长等基础使用统计。',
+                                '隐私说明：API Key、对话内容、角色记忆等数据默认只保存在本机，不会自动上传；只有你主动上传的角色卡会保存到云端，仅本人可访问，可随时删除。服务器还会保存账号信息与 IP、使用时长等基础使用统计。',
                                 style: TextStyle(
                                   fontSize: 12,
                                   height: 1.5,

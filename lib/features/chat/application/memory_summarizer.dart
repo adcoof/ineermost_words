@@ -147,6 +147,9 @@ class MemorySummarizer {
 
     final facts = await characterRepo.getMemoryFacts(characterId);
     final watermark = DateTime.now(); // 调 LLM 前捕获，成功才推进。
+    // 记忆变更代数（v2.4 M1）：等待 LLM 期间用户清空/删改记忆后，
+    // 本次结果视为过期，放弃全部写回（不写文档/事实/游标）。
+    final epoch = await characterRepo.getMemoryEpoch(characterId);
     final transcript = _buildTranscript(groups, raw, character.name);
 
     // 喂给模型的旧记忆只需大纲，按提示词预算裁剪；本地保存的完整版
@@ -241,12 +244,22 @@ class MemorySummarizer {
       return;
     }
 
+    // 记忆在整理期间被用户清空/删改：放弃本次结果。
+    if (await characterRepo.getMemoryEpoch(characterId) != epoch) {
+      debugPrint('memory summarizer: memory changed during run, discard');
+      return;
+    }
+
     // 事实：解析 → 归一化 → 完全匹配/二元组相似度去重 → 入库；失败不影响
     // 摘要落库，但游标仍只在整轮成功后推进。
     final fallbackDate = raw.last.createdAt;
     final factLines = (parsed.facts ?? '').split('\n');
     final existing = [...facts];
     for (final line in factLines) {
+      if (await characterRepo.getMemoryEpoch(characterId) != epoch) {
+        debugPrint('memory summarizer: memory changed during run, discard');
+        return;
+      }
       final item = _parseFactLine(line, fallbackDate);
       if (item == null) continue;
       if (_isDuplicate(item.fact, existing)) continue;
@@ -257,6 +270,11 @@ class MemorySummarizer {
         sourceConversationId: raw.last.conversationId,
       );
       existing.insert(0, saved);
+    }
+
+    if (await characterRepo.getMemoryEpoch(characterId) != epoch) {
+      debugPrint('memory summarizer: memory changed during run, discard');
+      return;
     }
 
     await characterRepo.setMemory(

@@ -2,7 +2,8 @@
 ///
 /// 检测是**行制**的：只有当 `[P]` 占满一整行（trim 后精确相等）才算边界。
 /// 标记被切成多个 chunk 送入时行未完成、不会触发，天然免疫
-/// `[Project]`、句中 `[P]`、跨 chunk 误报。超过段数上限后 `[P]` 行按字面输出。
+/// `[Project]`、句中 `[P]`、跨 chunk 误报。
+/// v2.4 M3：段数上限可配置；达到上限或仅 1 段时 `[P]` 行直接吞掉，不落字面。
 library;
 
 /// 分段事件：一段文本（可安全喂给 EmotionTagParser）或一个分段边界。
@@ -17,10 +18,16 @@ class SplitEvent {
 }
 
 class SegmentSplitter {
-  /// 一轮回复最多 4 段 = 最多 3 个边界。
-  static const int maxSegments = 4;
+  /// 默认一轮回复最多 4 段 = 最多 3 个边界。
+  static const int defaultMaxSegments = 4;
 
   static const String marker = '[P]';
+
+  /// 一轮回复最多几段（1–8，用户可配置；1 表示不拆分）。
+  final int maxSegments;
+
+  SegmentSplitter({int maxSegments = defaultMaxSegments})
+    : maxSegments = maxSegments < 1 ? 1 : maxSegments;
 
   /// 已发出的边界数。
   int _boundaries = 0;
@@ -40,11 +47,13 @@ class SegmentSplitter {
       final line = '$_line${chunk.substring(start, i)}';
       _line.clear();
       start = i + 1;
-      if (_boundaries < maxSegments - 1 && line.trim() == marker) {
-        _boundaries++;
-        events.add(const SplitEvent.boundary());
+      if (line.trim() == marker) {
+        if (maxSegments > 1 && _boundaries < maxSegments - 1) {
+          _boundaries++;
+          events.add(const SplitEvent.boundary());
+        }
+        // 仅 1 段或已达上限：吞掉标记行，不输出 [P] 字面。
       } else {
-        // 普通行（含上限后的字面 [P] 行）原样进文本。
         events.add(SplitEvent.text('$line\n'));
       }
     }
@@ -58,7 +67,7 @@ class SegmentSplitter {
   String flush() {
     final rest = _line.toString();
     _line.clear();
-    if (rest.trim() == marker && _boundaries < maxSegments - 1) return '';
+    if (rest.trim() == marker) return '';
     return rest;
   }
 }
@@ -77,7 +86,7 @@ class SegmentSplitter {
 /// 返回原样单条（长度 1）表示不需要拆。
 List<String> splitLongReply(
   String text, {
-  int maxParts = SegmentSplitter.maxSegments,
+  int maxParts = SegmentSplitter.defaultMaxSegments,
   int softLimit = 80,
 }) {
   final trimmed = text.trim();

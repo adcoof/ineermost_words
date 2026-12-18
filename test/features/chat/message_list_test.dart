@@ -103,7 +103,15 @@ void main() {
   }
 
   /// 把 MessageList 挂到 400 高的固定容器里并等待稳定。
-  Future<void> pumpList(WidgetTester tester, String conversationId) async {
+  Future<void> pumpList(
+    WidgetTester tester,
+    String conversationId, {
+    bool selecting = false,
+    Set<String> selectedIds = const {},
+    ValueChanged<String>? onToggleSelect,
+    ValueChanged<String>? onEnterSelection,
+    ValueChanged<List<String>>? onSelectableMessagesChanged,
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -117,7 +125,14 @@ void main() {
           home: Scaffold(
             body: SizedBox(
               height: 400,
-              child: MessageList(conversationId: conversationId),
+              child: MessageList(
+                conversationId: conversationId,
+                selecting: selecting,
+                selectedIds: selectedIds,
+                onToggleSelect: onToggleSelect,
+                onEnterSelection: onEnterSelection,
+                onSelectableMessagesChanged: onSelectableMessagesChanged,
+              ),
             ),
           ),
         ),
@@ -350,6 +365,62 @@ void main() {
     expect(find.text('上一个候选'), findsOneWidget);
     expect(find.text('下一个候选'), findsOneWidget);
     expect(find.text('编辑'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('长按菜单「多选」进入选择模式并选中该条', (tester) async {
+    final m = await repo.insertMessage(
+      conversationId: 'c1',
+      role: ChatRole.user,
+      content: '你好',
+      rawContent: '你好',
+    );
+    String? enterSelected;
+    await pumpList(tester, 'c1', onEnterSelection: (id) => enterSelected = id);
+    await tester.longPress(find.text('你好'));
+    await tester.pumpAndSettle();
+    expect(find.text('多选'), findsOneWidget);
+    await tester.tap(find.text('多选'));
+    await tester.pumpAndSettle();
+    expect(enterSelected, m.id);
+    await unmount(tester);
+  });
+
+  testWidgets('多选模式：显示勾选态并上报可选消息 id', (tester) async {
+    final m1 = await repo.insertMessage(
+      conversationId: 'c1',
+      role: ChatRole.user,
+      content: '第一条',
+      rawContent: '第一条',
+    );
+    final m2 = await repo.insertMessage(
+      conversationId: 'c1',
+      role: ChatRole.assistant,
+      content: '第二条',
+      rawContent: '第二条',
+    );
+    List<String>? reported;
+    final toggled = <String>[];
+    await pumpList(
+      tester,
+      'c1',
+      selecting: true,
+      selectedIds: {m1.id},
+      onToggleSelect: toggled.add,
+      onSelectableMessagesChanged: (ids) => reported = ids,
+    );
+
+    expect(find.byType(Checkbox), findsNWidgets(2));
+    expect(tester.widget<Checkbox>(find.byType(Checkbox).first).value, isTrue);
+    expect(reported, containsAll(<String>[m1.id, m2.id]));
+
+    await tester.tap(find.text('第二条'));
+    await tester.pumpAndSettle();
+    expect(toggled, [m2.id]);
+
+    await tester.tap(find.text('第一条'));
+    await tester.pumpAndSettle();
+    expect(toggled, [m2.id, m1.id]);
     await unmount(tester);
   });
 

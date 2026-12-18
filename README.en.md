@@ -87,6 +87,8 @@
 
 ## Recent Updates
 
+- **v2.4.0**: batch deletion for memories and messages; configurable reply count and length (global/character/conversation) with batch apply; web character card editor (login gate, local editing, cloud cards); opt-in cloud character cards with app sync (import/update/delete, reply setting conflict merge); schema v22; 578 tests
+- **v2.3.0**: official accounts and login gate, user survey and usage stats, download gate, sticker fixes; schema v20; 517 tests
 - **v2.2.1**: built-in character Yui now ships with 21 default stickers across 14 moods; new installs import them automatically and existing sticker sets are topped up without duplicates; schema v20; 516 tests
 - **v2.2**: group member panel (mute / reorder / add / remove), Force Talk, all enabled members replying with 0–3 auto-banter turns, per-member API providers/models, group header avatars, and fixed speaker attribution; custom user nickname/avatar; built-in character Yui; Chinese/English UI with a language switch; launch announcement (GitHub/Gitee Star, QQ group, 7-day snooze); illustrated navigation icons; full memory storage, background layout, workshop content display and voice fallback fixes; schema v20; 516 tests
 - **v2.1**: full character profiles, SillyTavern V1/V2/V3 import and V2/V3/PNG export with unknown-field preservation, automatic version snapshots, three-tab editor, alternate greetings, tags, profile token estimate, four-tab navigation and asset hub, 360dp narrow-screen layout, instant context usage on open, independent TTS/ASR API providers, and message avatars; schema v17; 471 tests

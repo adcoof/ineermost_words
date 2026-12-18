@@ -314,6 +314,41 @@ void main() {
     expect((await characterRepo.getMemory('ch1')).summary, contains('记得：喜欢草莓'));
   });
 
+  test('整理期间用户清空记忆：丢弃本次结果，不写文档/事实/游标', () async {
+    await newCharacter();
+    final conv = await chatRepo.createConversation(
+      apiProfileId: 'p1',
+      characterId: 'ch1',
+    );
+    await insertDone(conv.id, kMemoryUpdateThreshold);
+    await characterRepo.setMemory(
+      'ch1',
+      summary: '旧记忆',
+      userSummary: '旧画像',
+      updatedAt: DateTime(2020),
+    );
+    api.gate = Completer<void>();
+
+    final pending = summarizer.maybeUpdateMemory(
+      conversationId: conv.id,
+      characterId: 'ch1',
+    );
+    while (api.calls == 0) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await characterRepo.clearAllMemory('ch1');
+    api.gate!.complete();
+    await pending;
+
+    expect(api.calls, 1);
+    final memory = await characterRepo.getMemory('ch1');
+    expect(memory.summary, '');
+    expect(memory.userSummary, '');
+    expect(memory.updatedAt, isNull);
+    expect(await characterRepo.getMemoryFacts('ch1'), isEmpty);
+    expect(await characterRepo.getMemoryCursors('ch1'), isEmpty);
+  });
+
   test('同角色并发：in-flight 期间第二次被挂起，不并发打 API', () async {
     await newCharacter();
     final conv = await chatRepo.createConversation(

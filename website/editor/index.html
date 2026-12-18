@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>心语 · 角色卡编辑器</title>
+  <meta name="description" content="心语角色卡编辑器：浏览器内导入、编辑、导出 SillyTavern V1/V2/V3 JSON 与 PNG 角色卡；登录后可选择上传到云端保存。">
+  <link rel="icon" href="../assets/img/icon-192.png">
+  <link rel="stylesheet" href="editor.css">
+</head>
+<body>
+
+<!-- 登录门禁：所有功能需登录后使用 -->
+<div id="authGate" class="auth-gate">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <img src="../assets/img/icon-64.png" alt="" width="48" height="48">
+      <div>
+        <h1 data-i18n="appTitle">心语 · 角色卡编辑器</h1>
+        <p data-i18n="appSubtitle">登录后即可在浏览器中编辑角色卡</p>
+      </div>
+    </div>
+    <div class="auth-tabs" role="tablist">
+      <button type="button" class="auth-tab is-active" data-auth-tab="login" data-i18n="login">登录</button>
+      <button type="button" class="auth-tab" data-auth-tab="register" data-i18n="register">注册</button>
+      <button type="button" class="auth-tab" data-auth-tab="reset" data-i18n="resetPassword">找回密码</button>
+    </div>
+    <div id="authMessage" class="message" hidden></div>
+
+    <form id="loginForm" class="auth-form">
+      <label><span data-i18n="usernameOrEmail">用户名或邮箱</span>
+        <input name="username" autocomplete="username" required>
+      </label>
+      <label><span data-i18n="password">密码</span>
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="btn btn-primary btn-block" data-i18n="login">登录</button>
+    </form>
+
+    <form id="registerForm" class="auth-form" hidden>
+      <label><span data-i18n="username">用户名</span>
+        <input name="username" autocomplete="username" required minlength="2" maxlength="24">
+      </label>
+      <label><span data-i18n="email">邮箱</span>
+        <div class="inline-row">
+          <input name="email" type="email" autocomplete="email" required>
+          <button type="button" class="btn btn-ghost" data-send-code="register" data-i18n="sendCode">发送验证码</button>
+        </div>
+      </label>
+      <label><span data-i18n="emailCode">邮箱验证码</span>
+        <input name="code" inputmode="numeric" autocomplete="one-time-code" required>
+      </label>
+      <label><span data-i18n="password">密码</span>
+        <input name="password" type="password" autocomplete="new-password" required minlength="6" maxlength="32">
+      </label>
+      <button type="submit" class="btn btn-primary btn-block" data-i18n="registerSubmit">注册并登录</button>
+    </form>
+
+    <form id="resetForm" class="auth-form" hidden>
+      <label><span data-i18n="email">邮箱</span>
+        <div class="inline-row">
+          <input name="email" type="email" autocomplete="email" required>
+          <button type="button" class="btn btn-ghost" data-send-code="reset" data-i18n="sendCode">发送验证码</button>
+        </div>
+      </label>
+      <label><span data-i18n="emailCode">邮箱验证码</span>
+        <input name="code" inputmode="numeric" autocomplete="one-time-code" required>
+      </label>
+      <label><span data-i18n="newPassword">新密码</span>
+        <input name="newPassword" type="password" autocomplete="new-password" required minlength="6" maxlength="32">
+      </label>
+      <button type="submit" class="btn btn-primary btn-block" data-i18n="resetSubmit">重置密码</button>
+    </form>
+
+    <p class="auth-privacy" data-i18n="privacyNote">
+      隐私说明：API Key、对话内容、角色记忆等数据只保存在本机 App，不会自动上传；只有你主动上传的角色卡会保存到云端（仅本人可访问，可随时删除）。本地草稿仅保存在当前浏览器，退出登录时会清除。
+    </p>
+    <p class="auth-back"><a href="/" data-i18n="backHome">返回心语官网</a></p>
+  </div>
+</div>
+
+<div id="app" class="app" hidden>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <img src="../assets/img/icon-64.png" alt="" width="28" height="28">
+      <span data-i18n="appTitle">心语 · 角色卡编辑器</span>
+    </div>
+    <div class="topbar-right">
+      <button type="button" id="langToggle" class="btn btn-ghost btn-sm">EN</button>
+      <span id="userLabel" class="user-label"></span>
+      <button type="button" id="logoutBtn" class="btn btn-ghost btn-sm" data-i18n="logout">退出登录</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-tabs">
+        <button type="button" id="tabLocal" class="tab is-active" data-i18n="localDrafts">本地草稿</button>
+        <button type="button" id="tabCloud" class="tab" data-i18n="cloudCards">云端角色卡</button>
+      </div>
+      <div class="sidebar-actions">
+        <button type="button" id="newCardBtn" class="btn btn-primary" data-i18n="newCard">新建空白卡</button>
+        <button type="button" id="importBtn" class="btn btn-ghost" data-i18n="importCard">导入 JSON/PNG</button>
+        <input type="file" id="fileInput" accept=".json,.png,application/json,image/png" hidden>
+      </div>
+      <p class="drop-hint" data-i18n="dropHint">也可以把角色卡文件拖到页面任意位置</p>
+      <button type="button" id="refreshCloudBtn" class="btn btn-ghost btn-block" hidden data-i18n="refreshCloud">刷新云端列表</button>
+      <div id="listTitle" class="list-title"></div>
+      <div id="cardList" class="card-list"></div>
+    </aside>
+
+    <main class="main">
+      <div id="emptyState" class="empty-state">
+        <h2 data-i18n="emptyTitle">选择或导入一张角色卡开始编辑</h2>
+        <p data-i18n="emptySubtitle">支持 SillyTavern V1/V2/V3 JSON 与 PNG 角色卡；未知字段与第三方扩展会原样保留。</p>
+      </div>
+
+      <div id="editor" class="editor" hidden>
+        <div class="editor-header">
+          <div class="editor-title">
+            <div id="editorAvatar" class="avatar"></div>
+            <div class="editor-title-text">
+              <h2 id="editorName"></h2>
+              <div id="editorMeta" class="meta"></div>
+            </div>
+          </div>
+          <div class="editor-actions">
+            <button type="button" id="saveLocalBtn" class="btn btn-ghost" data-i18n="saveDraft">保存草稿</button>
+            <button type="button" id="uploadCloudBtn" class="btn btn-primary" data-i18n="uploadCloud">上传到云端</button>
+            <button type="button" id="saveCloudBtn" class="btn btn-primary" data-i18n="saveCloud">保存到云端</button>
+            <button type="button" id="deleteCloudBtn" class="btn btn-danger" data-i18n="deleteCloud">删除云端角色卡</button>
+            <div class="export-menu" id="exportMenu">
+              <button type="button" class="btn btn-ghost" data-i18n="export">导出 ▾</button>
+              <div class="menu">
+                <button type="button" data-export="v2" data-i18n="exportV2">导出 V2 JSON</button>
+                <button type="button" data-export="v3" data-i18n="exportV3">导出 V3 JSON</button>
+                <button type="button" data-export="png" data-i18n="exportPng">导出 PNG 角色卡</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="warnings" class="warnings" hidden></div>
+        <nav class="editor-tabs">
+          <button type="button" class="editor-tab is-active" data-editor-tab="basic" data-i18n="tabBasic">基础</button>
+          <button type="button" class="editor-tab" data-editor-tab="profile" data-i18n="tabProfile">档案</button>
+          <button type="button" class="editor-tab" data-editor-tab="advanced" data-i18n="tabAdvanced">高级</button>
+          <button type="button" class="editor-tab" data-editor-tab="lore" data-i18n="tabLore">世界书</button>
+          <button type="button" class="editor-tab" data-editor-tab="preview" data-i18n="tabPreview">预览</button>
+        </nav>
+        <div id="editorBody" class="editor-body"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div id="modal" class="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true">
+    <h3 id="modalTitle"></h3>
+    <div id="modalBody" class="modal-body"></div>
+    <div id="modalActions" class="modal-actions"></div>
+  </div>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="editor-core.js"></script>
+<script src="editor.js"></script>
+</body>
+</html>

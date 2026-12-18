@@ -15,8 +15,23 @@ website/
 │     ├─ icon-192/180/64.png
 │     ├─ studio-logo.png    # 奇点重现工作室 logo（页脚，156²）
 │     └─ og.png             # 社交分享封面 1200×630
+├─ editor/                  # 角色卡编辑器（静态单页，部署在 /editor/）
+│  ├─ index.html
+│  ├─ editor.css
+│  ├─ editor-core.js        # 解析/导出/PNG tEXt 纯函数（浏览器与 Node 共用）
+│  ├─ editor.js             # 登录门禁、本地草稿、云端角色卡、编辑 UI
+│  ├─ editor-core.test.js   # Node 测试：node --test website/editor/editor-core.test.js
+│  └─ fixtures/sample_v3.json
 └─ README.md
 ```
+
+## 角色卡编辑器（`/editor/`）
+
+- **全功能登录门禁**：未登录只显示登录/注册/找回密码；登录复用账号中心接口与 `ineermostwords_token`，令牌失效或退出登录会清空当前用户的本地草稿并回到门禁页。本地草稿按账号 id 分区保存在浏览器 IndexedDB（退化 localStorage）。
+- **本地编辑**：导入 SillyTavern V1/V2/V3 JSON 与 PNG（`chara`/`ccv3` tEXt 块），编辑基础字段、完整档案（`extensions.xinyu.profile` 八个分区）、回复设置（`extensions.xinyu.reply`）、世界书与立绘（上传时 1:1 居中裁剪为 PNG）。导出 V2/V3 JSON 或 PNG 角色卡，未知字段/第三方扩展/世界书原文往返保留。
+- **云端角色卡**：登录后可「上传到云端」（首次需勾选知情同意）、打开编辑、保存（`revision` 乐观锁，409 冲突可选重新加载或覆盖）、删除；只上传角色卡与立绘，不上传对话/记忆/API Key。
+- **接口地址**：正式域名下同源 `/api/v1`；GitHub Pages 等镜像自动请求 `https://ineermostwords.sigborn.xyz/api/v1`（服务端已开 CORS）。
+- 零依赖静态页，无构建、无 CDN、无第三方脚本。
 
 ## 本地预览
 

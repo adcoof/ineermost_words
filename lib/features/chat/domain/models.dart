@@ -174,6 +174,12 @@ class Conversation {
   /// 群聊：角色之间自动拌嘴的额外轮数（v19，0–3）。
   final int groupBanterRounds;
 
+  /// 本会话回复条数覆盖（v21）；null=跟随角色配置/全局默认。
+  final int? replyMaxSegments;
+
+  /// 本会话每条回复字数上限覆盖（v21）；null=跟随角色配置/全局默认。
+  final int? replyMaxChars;
+
   const Conversation({
     required this.id,
     required this.title,
@@ -189,6 +195,8 @@ class Conversation {
     this.branchFromMessageId,
     this.groupAutoReply = true,
     this.groupBanterRounds = 2,
+    this.replyMaxSegments,
+    this.replyMaxChars,
   });
 }
 

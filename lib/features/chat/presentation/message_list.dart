@@ -65,7 +65,25 @@ class MessageList extends ConsumerStatefulWidget {
   final String conversationId;
   final Future<void> Function(String messageId)? onBranch;
 
-  const MessageList({super.key, required this.conversationId, this.onBranch});
+  /// 多选删除模式（v2.4 M2）：由聊天页统一持有选择状态。
+  final bool selecting;
+  final Set<String> selectedIds;
+  final ValueChanged<String>? onToggleSelect;
+  final ValueChanged<String>? onEnterSelection;
+
+  /// 当前可选（非流式中）消息 id 列表变化回调，供聊天页「全选」使用。
+  final ValueChanged<List<String>>? onSelectableMessagesChanged;
+
+  const MessageList({
+    super.key,
+    required this.conversationId,
+    this.onBranch,
+    this.selecting = false,
+    this.selectedIds = const {},
+    this.onToggleSelect,
+    this.onEnterSelection,
+    this.onSelectableMessagesChanged,
+  });
 
   @override
   ConsumerState<MessageList> createState() => _MessageListState();
@@ -351,6 +369,16 @@ class _MessageListState extends ConsumerState<MessageList> {
                     await widget.onBranch!(message.id);
                   },
                 ),
+              if (!ref.read(chatControllerProvider).isStreaming &&
+                  !widget.selecting)
+                ListTile(
+                  leading: const Icon(Icons.checklist),
+                  title: const AppText('多选'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    widget.onEnterSelection?.call(message.id);
+                  },
+                ),
               ListTile(
                 leading: const Icon(Icons.delete_outline),
                 title: const AppText('删除这条消息'),
@@ -403,6 +431,10 @@ class _MessageListState extends ConsumerState<MessageList> {
           return const Center(child: AppText('输入第一条消息开始对话'));
         }
         _maybeScheduleScroll(messages);
+        widget.onSelectableMessagesChanged?.call([
+          for (final m in messages)
+            if (m.status != MessageStatus.streaming) m.id,
+        ]);
         final separators = timeSeparators(messages);
         return ListView.builder(
           controller: _controller,
@@ -414,18 +446,27 @@ class _MessageListState extends ConsumerState<MessageList> {
                 m.speakerCharacterId ??
                 (m.role == ChatRole.assistant ? _primaryCharacterId : null);
             final speaker = speakerId == null ? null : characterById[speakerId];
+            final isStreaming = m.status == MessageStatus.streaming;
+            final canSelect = m.status != MessageStatus.streaming;
             final bubble = _MessageBubble(
               message: m,
-              isStreaming: m.status == MessageStatus.streaming,
+              isStreaming: isStreaming,
+              selecting: widget.selecting,
+              selected: widget.selectedIds.contains(m.id),
               speakerName: speaker?.name,
               avatarPath: speaker?.avatarPath,
               avatarKey: speakerId,
               userAvatarPath: userProfile.avatarPath,
               userName: userProfile.displayName,
               showUserLabel: _isGroup,
-              onLongPress: m.status == MessageStatus.streaming
-                  ? null
-                  : () => _showMessageActions(context, repo, m),
+              onTap: widget.selecting && canSelect
+                  ? () => widget.onToggleSelect?.call(m.id)
+                  : null,
+              onLongPress: widget.selecting
+                  ? (canSelect ? () => widget.onToggleSelect?.call(m.id) : null)
+                  : (isStreaming
+                        ? null
+                        : () => _showMessageActions(context, repo, m)),
             );
             final label = separators[index];
             if (label == null) return bubble;
@@ -457,6 +498,9 @@ class _MessageListState extends ConsumerState<MessageList> {
 class _MessageBubble extends StatelessWidget {
   final ChatMessage message;
   final bool isStreaming;
+  final bool selecting;
+  final bool selected;
+  final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final String? speakerName;
   final String? avatarPath;
@@ -468,6 +512,9 @@ class _MessageBubble extends StatelessWidget {
   const _MessageBubble({
     required this.message,
     required this.isStreaming,
+    this.selecting = false,
+    this.selected = false,
+    this.onTap,
     this.onLongPress,
     this.speakerName,
     this.avatarPath,
@@ -525,7 +572,11 @@ class _MessageBubble extends StatelessWidget {
         : speakerName?.trim();
 
     return GestureDetector(
+      onTap: selecting ? onTap : null,
       onLongPress: onLongPress,
+      behavior: selecting
+          ? HitTestBehavior.opaque
+          : HitTestBehavior.deferToChild,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
@@ -534,6 +585,14 @@ class _MessageBubble extends StatelessWidget {
               : MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (selecting)
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: Checkbox(
+                  value: selected,
+                  onChanged: onTap == null ? null : (_) => onTap!(),
+                ),
+              ),
             if (!isUser) ...[avatar, const SizedBox(width: 6)],
             Flexible(
               child: Container(
@@ -562,7 +621,10 @@ class _MessageBubble extends StatelessWidget {
                         ),
                       ),
                     if (message.imageFilePaths.isNotEmpty) ...[
-                      _ImageGrid(paths: message.imageFilePaths),
+                      _ImageGrid(
+                        paths: message.imageFilePaths,
+                        enableTap: !selecting,
+                      ),
                       if (text.isNotEmpty || isStreaming)
                         const SizedBox(height: 6),
                     ],
@@ -618,8 +680,9 @@ class _MessageBubble extends StatelessWidget {
 /// 消息附图缩略图网格；点开全屏查看器。
 class _ImageGrid extends StatelessWidget {
   final List<String> paths;
+  final bool enableTap;
 
-  const _ImageGrid({required this.paths});
+  const _ImageGrid({required this.paths, this.enableTap = true});
 
   @override
   Widget build(BuildContext context) {
@@ -629,11 +692,14 @@ class _ImageGrid extends StatelessWidget {
       children: [
         for (var i = 0; i < paths.length; i++)
           GestureDetector(
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => ImageViewerPage(paths: paths, initialIndex: i),
-              ),
-            ),
+            onTap: !enableTap
+                ? null
+                : () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          ImageViewerPage(paths: paths, initialIndex: i),
+                    ),
+                  ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
               // 文件缺失/损坏不崩，显示占位。

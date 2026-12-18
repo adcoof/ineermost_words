@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../core/utils/id.dart';
 import '../../../data/local/app_database.dart';
+import '../../characters/domain/reply_settings.dart';
 import '../domain/models.dart';
 
 /// 跨会话片段：一个会话 + 该会话最近的若干条消息（按时间升序）。
@@ -335,6 +336,24 @@ class ChatRepository {
     );
   }
 
+  /// 设置/清除本会话的回复条数与长度覆盖（v2.4 M3）；null=跟随角色/全局。
+  Future<void> setConversationReplySettings(
+    String id, {
+    required int? maxSegments,
+    required int? maxChars,
+  }) async {
+    await (db.update(db.conversations)..where((t) => t.id.equals(id))).write(
+      ConversationsCompanion(
+        replyMaxSegments: Value(
+          maxSegments == null ? null : clampReplySegments(maxSegments),
+        ),
+        replyMaxChars: Value(
+          maxChars == null ? null : clampReplyChars(maxChars),
+        ),
+      ),
+    );
+  }
+
   /// 设置会话级自动朗读开关。
   Future<void> setConversationVoiceEnabled(String id, bool enabled) async {
     await (db.update(db.conversations)..where((t) => t.id.equals(id))).write(
@@ -436,6 +455,44 @@ class ChatRepository {
       )..where((t) => t.messageId.equals(id))).go();
       await (db.delete(db.messages)..where((t) => t.id.equals(id))).go();
     });
+  }
+
+  /// 批量删除会话内的消息（v2.4 M2）：级联删除候选回复，限定 conversationId
+  /// 防跨会话误删；大批量按 500 个 id 分块。
+  Future<int> deleteMessages(
+    String conversationId,
+    Iterable<String> ids,
+  ) async {
+    final all = ids.toSet().toList();
+    if (all.isEmpty) return 0;
+    var deleted = 0;
+    await db.transaction(() async {
+      for (var i = 0; i < all.length; i += 500) {
+        final end = i + 500 > all.length ? all.length : i + 500;
+        final chunk = all.sublist(i, end);
+        final existing =
+            await (db.selectOnly(db.messages)
+                  ..addColumns([db.messages.id])
+                  ..where(
+                    db.messages.conversationId.equals(conversationId) &
+                        db.messages.id.isIn(chunk),
+                  ))
+                .map((row) => row.read(db.messages.id)!)
+                .get();
+        if (existing.isEmpty) continue;
+        await (db.delete(
+          db.messageVariants,
+        )..where((t) => t.messageId.isIn(existing))).go();
+        deleted +=
+            await (db.delete(db.messages)..where(
+                  (t) =>
+                      t.conversationId.equals(conversationId) &
+                      t.id.isIn(existing),
+                ))
+                .go();
+      }
+    });
+    return deleted;
   }
 
   /// 读取某条消息的全部候选，按创建时间正序。
@@ -694,6 +751,8 @@ class ChatRepository {
     branchFromMessageId: row.branchFromMessageId,
     groupAutoReply: row.groupAutoReply,
     groupBanterRounds: row.groupBanterRounds,
+    replyMaxSegments: row.replyMaxSegments,
+    replyMaxChars: row.replyMaxChars,
   );
 
   ConversationsCompanion _convToRow(Conversation c) => ConversationsCompanion(
@@ -711,6 +770,8 @@ class ChatRepository {
     branchFromMessageId: Value(c.branchFromMessageId),
     groupAutoReply: Value(c.groupAutoReply),
     groupBanterRounds: Value(c.groupBanterRounds),
+    replyMaxSegments: Value(c.replyMaxSegments),
+    replyMaxChars: Value(c.replyMaxChars),
   );
 
   ChatMessage _msgFromRow(MessageRow row) => ChatMessage(

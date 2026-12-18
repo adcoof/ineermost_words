@@ -19,6 +19,7 @@ import '../../characters/application/lore_recall.dart';
 import '../../characters/application/prompt_assembler.dart';
 import '../../characters/domain/character.dart';
 import '../../characters/domain/memory_fact.dart';
+import '../../characters/domain/reply_settings.dart';
 import '../../settings/data/api_profile_repository.dart';
 import '../../settings/data/app_settings_repository.dart';
 import '../../settings/domain/api_profile.dart';
@@ -321,7 +322,14 @@ class ChatController extends Notifier<ChatUiState> {
           }
           return;
         }
-        final parts = _splitGroupReply(rawText);
+        final replySettings = await _replySettingsFor(
+          conversationId: conversationId,
+          characterId: character.id,
+        );
+        final parts = _splitGroupReply(
+          rawText,
+          maxParts: replySettings.maxSegments,
+        );
         await chatRepo.updateMessage(
           assistant.id,
           content: stripTagMarkup(parts.first),
@@ -403,14 +411,27 @@ class ChatController extends Notifier<ChatUiState> {
     await continueGroup(rounds: extra);
   }
 
-  List<String> _splitGroupReply(String raw) {
+  List<String> _splitGroupReply(String raw, {int maxParts = 4}) {
+    if (maxParts <= 1) {
+      final text = raw
+          .replaceAll(RegExp(r'^\s*\[P\]\s*$', multiLine: true), '')
+          .trim();
+      return [text.isEmpty ? raw : text];
+    }
     final parts = raw
         .split(RegExp(r'\n\s*\[P\]\s*\n'))
         .map((part) => part.trim())
         .where((part) => part.isNotEmpty)
-        .take(4)
         .toList();
-    return parts.isEmpty ? [raw] : parts;
+    if (parts.isEmpty) return [raw];
+    if (parts.length <= maxParts) return parts;
+    final chunk = (parts.length / maxParts).ceil();
+    final merged = <String>[];
+    for (var i = 0; i < parts.length; i += chunk) {
+      final end = i + chunk < parts.length ? i + chunk : parts.length;
+      merged.add(parts.sublist(i, end).join('\n'));
+    }
+    return merged;
   }
 
   Future<Character?> _resolveSpeaker({
@@ -624,6 +645,34 @@ class ChatController extends Notifier<ChatUiState> {
   /// 按当前会话/角色/历史组装提示词，返回消息与分类用量。
   ///
   /// [currentInput] 只在 send 时传入；打开会话预计算时传空串。
+  /// 解析生效的回复条数/长度：会话覆盖 > 角色配置 > 全局默认（按维度）。
+  Future<ResolvedReplySettings> _replySettingsFor({
+    String? conversationId,
+    String? characterId,
+  }) async {
+    final settings = ref.read(appSettingsRepositoryProvider);
+    final globalSegments = await settings.replyMaxSegments();
+    final globalChars = await settings.replyMaxChars();
+    Conversation? conv;
+    if (conversationId != null) {
+      conv = await ref
+          .read(chatRepositoryProvider)
+          .getConversation(conversationId);
+    }
+    final characterSettings = characterId == null
+        ? null
+        : await ref
+              .read(characterRepositoryProvider)
+              .getCharacterReplySettings(characterId);
+    return resolveReplySettings(
+      conversationSegments: conv?.replyMaxSegments,
+      conversationChars: conv?.replyMaxChars,
+      character: characterSettings,
+      globalSegments: globalSegments,
+      globalChars: globalChars,
+    );
+  }
+
   Future<({List<ApiMessage> messages, PromptUsage usage})> _assemblePrompt({
     required String conversationId,
     required Character? character,
@@ -678,6 +727,10 @@ class ChatController extends Notifier<ChatUiState> {
           .listForCharacter(character.id, enabledOnly: true),
       query: recallQuery,
     );
+    final replySettings = await _replySettingsFor(
+      conversationId: conversationId,
+      characterId: character.id,
+    );
     final assembled = PromptAssembler().assembleDetailed(
       character: character,
       history: history,
@@ -689,6 +742,8 @@ class ChatController extends Notifier<ChatUiState> {
       tokenBudget: windowTokens,
       otherTokenBudget: otherTokens,
       reservedTokens: reservedTokens,
+      replyMaxSegments: replySettings.maxSegments,
+      replyMaxChars: replySettings.maxChars,
     );
     return (messages: assembled.messages, usage: assembled.usage);
   }
@@ -925,10 +980,14 @@ class ChatController extends Notifier<ChatUiState> {
     final activeProfile = profile;
 
     // 6. 流式消费（多段，v8）：`[P]` 独行分隔符把一轮回复切成最多
-    //    SegmentSplitter.maxSegments 段，每段独立落一行消息。缓冲区
-    //    随段整体换新；过期落盘定时器用 identical 快照检查丢弃。
-    //    绑定角色时增量剥离情绪/动作标签。
-    var splitter = SegmentSplitter();
+    //    用户设置的段数，每段独立落一行消息。缓冲区随段整体换新；
+    //    过期落盘定时器用 identical 快照检查丢弃。绑定角色时增量剥离
+    //    情绪/动作标签。设置在本轮开始时读取一次，流式中修改下一轮生效。
+    final replySettings = await _replySettingsFor(
+      conversationId: activeConvId,
+      characterId: character?.id,
+    );
+    var splitter = SegmentSplitter(maxSegments: replySettings.maxSegments);
     var contentBuf = StringBuffer();
     var rawBuf = StringBuffer();
     // 标签剥离对所有会话生效（v8.1）：无角色会话同样可能吐出
@@ -1068,7 +1127,7 @@ class ChatController extends Notifier<ChatUiState> {
     /// 每次尝试（首次或空回复重试）都从干净的解析状态开始。
     void resetAttempt() {
       flushTimer?.cancel();
-      splitter = SegmentSplitter();
+      splitter = SegmentSplitter(maxSegments: replySettings.maxSegments);
       contentBuf = StringBuffer();
       rawBuf = StringBuffer();
       parser = EmotionTagParser();
@@ -1221,7 +1280,11 @@ class ChatController extends Notifier<ChatUiState> {
       // 整轮仍是一大段。本轮只落了一条文本消息时，按空行/句子补切成
       // 多条短消息——不依赖模型自觉，用户侧一定看到"像真人打字"的节奏。
       if (segmentCount == 1) {
-        final parts = splitLongReply(contentBuf.toString());
+        final parts = splitLongReply(
+          contentBuf.toString(),
+          maxParts: replySettings.maxSegments,
+          softLimit: replySettings.maxChars,
+        );
         if (parts.length > 1) {
           await chatRepo.updateMessage(segId, content: parts.first);
           final base = DateTime.now();
@@ -1426,6 +1489,10 @@ class ChatController extends Notifier<ChatUiState> {
             .listForCharacter(character.id, enabledOnly: true),
         query: recallQuery,
       );
+      final replySettings = await _replySettingsFor(
+        conversationId: conversation.id,
+        characterId: character.id,
+      );
       apiMessages = PromptAssembler()
           .assembleDetailed(
             character: character,
@@ -1437,6 +1504,8 @@ class ChatController extends Notifier<ChatUiState> {
             userSummary: userSummary,
             tokenBudget: windowTokens,
             otherTokenBudget: otherTokens,
+            replyMaxSegments: replySettings.maxSegments,
+            replyMaxChars: replySettings.maxChars,
           )
           .messages;
     }

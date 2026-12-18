@@ -44,6 +44,12 @@ class Conversations extends Table {
   /// 群聊：角色之间自动拌嘴的额外轮数（v19，0–3）。
   IntColumn get groupBanterRounds => integer().withDefault(const Constant(2))();
 
+  /// 本会话回复条数覆盖（v21）；null=跟随角色配置/全局默认。
+  IntColumn get replyMaxSegments => integer().nullable()();
+
+  /// 本会话每条回复字数上限覆盖（v21）；null=跟随角色配置/全局默认。
+  IntColumn get replyMaxChars => integer().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -413,6 +419,47 @@ class MemoryFacts extends Table {
 
   @override
   Set<Column<Object>> get primaryKey => {id};
+}
+
+/// 角色单独回复条数/长度覆盖（v21，M3）；某列为 null=该维度跟随全局，
+/// 两列都为 null 时不保留行。独立成表，避免角色整行 upsert 覆盖。
+@DataClassName('CharacterReplyOverrideRow')
+class CharacterReplyOverrides extends Table {
+  TextColumn get characterId => text()();
+
+  IntColumn get replyMaxSegments => integer().nullable()();
+
+  IntColumn get replyMaxChars => integer().nullable()();
+
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {characterId};
+}
+
+/// 本地角色 ↔ 云端角色卡关联（v22，M6）。一个本地角色最多关联一张云端卡。
+@DataClassName('CharacterCloudLinkRow')
+class CharacterCloudLinks extends Table {
+  TextColumn get characterId => text()();
+
+  IntColumn get cloudCardId => integer()();
+
+  IntColumn get cloudRevision => integer().withDefault(const Constant(1))();
+
+  TextColumn get cloudFormat => text().withDefault(const Constant('v3'))();
+
+  DateTimeColumn get syncedAt => dateTime()();
+
+  /// 上次同步时云端的回复设置（null=跟随全局），用于冲突检测。
+  IntColumn get syncedReplySegments => integer().nullable()();
+
+  IntColumn get syncedReplyChars => integer().nullable()();
+
+  BoolColumn get cloudHasAvatar =>
+      boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {characterId};
 }
 
 /// 表情包：每角色一个库，按固定心情键（happy/angry/… 英文情绪标签值）分组，

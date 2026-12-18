@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """心语后台 API（零第三方依赖，Python 3.8+ / SQLite）。
 
-职责边界（重要）：
-- 只存账号（users / email_verification 表）、用户意愿问卷、公告、以及使用时长统计（含 IP）。
+职责边界（重要，v1.1 起）：
+- 存账号（users / email_verification 表）、用户意愿问卷、公告、使用时长统计（含 IP），
+  以及用户**主动上传**的云端角色卡（user_character_cards 表 + data/characters/ 立绘文件）。
 - 用户系统对齐 youdazi：邮箱验证码注册、用户名密码登录（JWT Bearer 令牌，24 小时）、
   找回密码、绑定邮箱、修改密码、个人资料。
-- 管理接口无鉴权（部署在 /admin/ 后的管理页同样无需登录）。
-- 绝不接收、不存储用户的 API Key、对话内容、角色卡、记忆等本地数据。
+- 云端角色卡接口全部要求登录（JWT）且只允许访问本人数据；不做自动上传，管理后台不提供
+  查看角色卡内容入口（仅随账号删除级联清理）。
+- 绝不接收、不存储用户的 API Key、对话内容、角色记忆、表情包、桌宠模型、设置等本地数据。
 - 密码只存 PBKDF2 哈希。
 
 环境变量：
@@ -33,6 +35,7 @@ import re
 import secrets
 import smtplib
 import sqlite3
+import struct
 import sys
 import threading
 import time
@@ -41,10 +44,19 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-API_VERSION = "1.0.0"
+API_VERSION = "1.1.0"
 CN_TZ = timezone(timedelta(hours=8))
 
 MAX_BODY_BYTES = 64 * 1024
+
+# 云端角色卡（v1.1）：仅用户主动上传的角色卡/立绘，独立大小上限。
+MAX_CHARACTER_BODY_BYTES = 4 * 1024 * 1024
+CHARACTER_MAX_CARD_BYTES = 512 * 1024
+CHARACTER_MAX_AVATAR_BYTES = 2 * 1024 * 1024
+CHARACTER_MAX_CARDS = 50
+CHARACTER_MAX_TOTAL_AVATAR_BYTES = 20 * 1024 * 1024
+CARD_FORMATS = {"v1", "v2", "v3", "png"}
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PBKDF2_ITERATIONS = 210_000
 HEARTBEAT_MAX_GAP_SECONDS = 300
 EMAIL_CODE_TTL_SECONDS = 300
@@ -56,10 +68,10 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 INSTALL_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{8,64}$")
 SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{8,64}$")
 PLATFORMS = {"android", "ios", "windows", "macos", "linux", "web", "other"}
-# 网页下载需登录后由后端返回真实地址（当前版本 v2.3.0）
+# 网页下载需登录后由后端返回真实地址（当前版本 v2.4.0）
 DOWNLOAD_LINKS = {
-    "github": "https://github.com/adcoof/ineermost_words/releases/download/v2.3.0/app-release.apk",
-    "gitee": "https://gitee.com/phantexdream/ineermost_words/releases/download/v2.3.0/app-release.apk",
+    "github": "https://github.com/adcoof/ineermost_words/releases/download/v2.4.0/app-release.apk",
+    "gitee": "https://gitee.com/phantexdream/ineermost_words/releases/download/v2.4.0/app-release.apk",
 }
 
 SCHEMA = """
@@ -159,6 +171,22 @@ CREATE TABLE IF NOT EXISTS announcements (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_announcements_active ON announcements(active);
+
+CREATE TABLE IF NOT EXISTS user_character_cards (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  format TEXT NOT NULL DEFAULT 'v3',
+  card_json TEXT NOT NULL,
+  avatar_file TEXT,
+  avatar_sha256 TEXT,
+  avatar_size INTEGER NOT NULL DEFAULT 0,
+  revision INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_user_character_cards_user
+  ON user_character_cards(user_id, updated_at DESC);
 """
 
 
@@ -181,6 +209,24 @@ class UserApiError(Exception):
 
 def now_ts():
     return int(time.time())
+
+
+def _env_int(name, default):
+    raw = os.environ.get(name, "")
+    try:
+        value = int(raw) if raw else default
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def _safe_remove(path):
+    if not path:
+        return
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 class ClosingConn:
@@ -554,6 +600,22 @@ class AppState:
         self.jwt_expiration = jwt_expiration or exp
         self.mailer = mailer or send_verification_email
         self.limiter = RateLimiter()
+        self.characters_dir = os.path.join(
+            os.path.dirname(os.path.abspath(db_path)), "characters"
+        )
+        self.character_max_card_bytes = _env_int(
+            "INNERMOSTWORDS_CHARACTER_MAX_CARD_BYTES", CHARACTER_MAX_CARD_BYTES
+        )
+        self.character_max_avatar_bytes = _env_int(
+            "INNERMOSTWORDS_CHARACTER_MAX_AVATAR_BYTES", CHARACTER_MAX_AVATAR_BYTES
+        )
+        self.character_max_cards = _env_int(
+            "INNERMOSTWORDS_CHARACTER_MAX_CARDS", CHARACTER_MAX_CARDS
+        )
+        self.character_max_total_avatar_bytes = _env_int(
+            "INNERMOSTWORDS_CHARACTER_MAX_TOTAL_AVATAR_BYTES",
+            CHARACTER_MAX_TOTAL_AVATAR_BYTES,
+        )
         init_db(db_path)
 
     def db(self):
@@ -635,6 +697,21 @@ def row_to_announcement(row):
         "end_at": row["end_at"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
+    }
+
+
+def row_to_character_meta(row):
+    keys = row.keys()
+    def col(name, default=None):
+        return row[name] if name in keys else default
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "format": row["format"],
+        "revision": row["revision"],
+        "hasAvatar": bool(col("avatar_file")),
+        "createdAt": row["created_at"],
+        "updatedAt": row["updated_at"],
     }
 
 
@@ -1737,6 +1814,7 @@ class Api:
         if action not in ("ban", "unban", "mute", "unmute", "set-admin", "remove-admin", "delete"):
             raise ApiError(404, "not_found", "操作不存在")
         now = now_ts()
+        character_files = []
         with self.state.db() as conn:
             target = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
             if target is None:
@@ -1781,10 +1859,313 @@ class Api:
                 conn.execute("UPDATE usage_sessions SET user_id = NULL WHERE user_id = ?", (user_id,))
                 if target["email"]:
                     conn.execute("DELETE FROM email_verification WHERE email = ?", (target["email"].lower(),))
+                # 云端角色卡随账号级联清理（仅数据库行与立绘文件，不触碰本地数据）。
+                char_rows = conn.execute(
+                    "SELECT avatar_file FROM user_character_cards WHERE user_id = ?",
+                    (user_id,),
+                ).fetchall()
+                character_files = [
+                    os.path.join(self.state.characters_dir, r["avatar_file"])
+                    for r in char_rows if r["avatar_file"]
+                ]
+                conn.execute("DELETE FROM user_character_cards WHERE user_id = ?", (user_id,))
                 conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
                 message = "删除用户成功"
             conn.commit()
+        for path in character_files:
+            _safe_remove(path)
+        char_dir = os.path.join(self.state.characters_dir, str(user_id))
+        try:
+            os.rmdir(char_dir)
+        except OSError:
+            pass
         return {"message": message}
+
+    # ---- 云端角色卡（v1.1：用户主动上传，全部要求登录且仅本人可见） ----
+
+    def _avatar_abs_path(self, rel):
+        if not rel:
+            return None
+        return os.path.join(self.state.characters_dir, rel)
+
+    def _write_avatar_file(self, user_id, card_id, raw):
+        rel = "%d/%d.png" % (user_id, card_id)
+        abs_path = os.path.join(
+            self.state.characters_dir, str(user_id), "%d.png" % card_id
+        )
+        os.makedirs(os.path.dirname(abs_path), exist_ok=True)
+        tmp_path = abs_path + ".tmp"
+        with open(tmp_path, "wb") as f:
+            f.write(raw)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, abs_path)
+        return rel, hashlib.sha256(raw).hexdigest(), len(raw)
+
+    def _parse_avatar_bytes(self, value):
+        if not isinstance(value, str):
+            raise UserApiError(400, "立绘数据格式不正确")
+        text = value.strip()
+        if text.startswith("data:"):
+            if "," not in text:
+                raise UserApiError(400, "立绘数据格式不正确")
+            text = text.split(",", 1)[1].strip()
+        try:
+            raw = base64.b64decode(text, validate=True)
+        except Exception:
+            raise UserApiError(400, "立绘数据不是合法 base64")
+        if len(raw) > self.state.character_max_avatar_bytes:
+            limit_mb = max(1, self.state.character_max_avatar_bytes // (1024 * 1024))
+            raise UserApiError(413, "立绘文件过大（最大 %dMB）" % limit_mb)
+        if len(raw) < 33 or not raw.startswith(PNG_SIGNATURE) or raw[12:16] != b"IHDR":
+            raise UserApiError(400, "立绘不是合法 PNG")
+        width, height = struct.unpack(">II", raw[16:24])
+        if width < 1 or height < 1 or width > 8192 or height > 8192:
+            raise UserApiError(400, "立绘尺寸不合法")
+        if b"IEND" not in raw[-32:]:
+            raise UserApiError(400, "立绘不是合法 PNG")
+        return raw
+
+    def _validate_reply_settings(self, card):
+        candidates = []
+        if isinstance(card.get("extensions"), dict):
+            candidates.append(card["extensions"])
+        data = card.get("data")
+        if isinstance(data, dict) and isinstance(data.get("extensions"), dict):
+            candidates.append(data["extensions"])
+        for ext in candidates:
+            xinyu = ext.get("xinyu")
+            if not isinstance(xinyu, dict):
+                continue
+            reply = xinyu.get("reply")
+            if reply is None:
+                continue
+            if not isinstance(reply, dict):
+                raise UserApiError(400, "角色卡回复设置格式不正确")
+            if "maxSegments" in reply and reply["maxSegments"] is not None:
+                value = reply["maxSegments"]
+                if (
+                    isinstance(value, bool)
+                    or not isinstance(value, int)
+                    or not (1 <= value <= 8)
+                ):
+                    raise UserApiError(400, "角色卡每轮回复条数需为 1-8 的整数")
+            if "maxChars" in reply and reply["maxChars"] is not None:
+                value = reply["maxChars"]
+                if (
+                    isinstance(value, bool)
+                    or not isinstance(value, int)
+                    or not (20 <= value <= 500)
+                ):
+                    raise UserApiError(400, "角色卡每条回复长度需为 20-500 的整数")
+
+    def _validate_character_name(self, value):
+        if not isinstance(value, str) or not value.strip() or len(value.strip()) > 100:
+            raise UserApiError(400, "角色名称需为 1-100 个字符")
+        return value.strip()
+
+    def _validate_character_format(self, value):
+        if not isinstance(value, str) or value not in CARD_FORMATS:
+            raise UserApiError(400, "format 需为 v1/v2/v3/png")
+        return value
+
+    def _serialize_card(self, card):
+        if not isinstance(card, dict):
+            raise UserApiError(400, "card 需为 JSON 对象")
+        self._validate_reply_settings(card)
+        card_json = json.dumps(card, ensure_ascii=False, separators=(",", ":"))
+        if len(card_json.encode("utf-8")) > self.state.character_max_card_bytes:
+            limit_kb = max(1, self.state.character_max_card_bytes // 1024)
+            raise UserApiError(413, "角色卡内容过大（最大 %dKB）" % limit_kb)
+        return card_json
+
+    def _owned_character(self, conn, headers, card_id):
+        user = self._require_user_row(conn, headers)
+        row = conn.execute(
+            "SELECT * FROM user_character_cards WHERE id = ? AND user_id = ?",
+            (card_id, user["id"]),
+        ).fetchone()
+        if row is None:
+            raise UserApiError(404, "角色卡不存在")
+        return user, row
+
+    def _character_detail_data(self, row):
+        try:
+            card = json.loads(row["card_json"])
+        except Exception:
+            card = {}
+        avatar_b64 = None
+        rel = row["avatar_file"]
+        if rel:
+            path = self._avatar_abs_path(rel)
+            try:
+                with open(path, "rb") as f:
+                    avatar_b64 = base64.b64encode(f.read()).decode("ascii")
+            except OSError:
+                avatar_b64 = None
+        data = row_to_character_meta(row)
+        data["card"] = card
+        data["avatarBase64"] = avatar_b64
+        return data
+
+    def characters_list(self, headers):
+        with self.state.db() as conn:
+            user = self._require_user_row(conn, headers)
+            rows = conn.execute(
+                "SELECT * FROM user_character_cards WHERE user_id = ? "
+                "ORDER BY updated_at DESC, id DESC",
+                (user["id"],),
+            ).fetchall()
+        return {"characters": [row_to_character_meta(r) for r in rows]}
+
+    def character_detail(self, headers, card_id):
+        with self.state.db() as conn:
+            _, row = self._owned_character(conn, headers, card_id)
+        return self._character_detail_data(row)
+
+    def character_avatar(self, headers, card_id):
+        with self.state.db() as conn:
+            _, row = self._owned_character(conn, headers, card_id)
+        rel = row["avatar_file"]
+        if not rel:
+            raise UserApiError(404, "该角色卡没有立绘")
+        path = self._avatar_abs_path(rel)
+        try:
+            with open(path, "rb") as f:
+                return f.read()
+        except OSError:
+            raise UserApiError(404, "立绘文件不存在")
+
+    def character_create(self, headers, data):
+        name = self._validate_character_name(data.get("name"))
+        fmt = self._validate_character_format(data.get("format", "v3"))
+        card_json = self._serialize_card(data.get("card"))
+        avatar_raw = None
+        if data.get("avatarBase64") not in (None, ""):
+            avatar_raw = self._parse_avatar_bytes(data.get("avatarBase64"))
+        now = now_ts()
+        with self.state.db() as conn:
+            user = self._require_user_row(conn, headers)
+            count = conn.execute(
+                "SELECT COUNT(*) AS n FROM user_character_cards WHERE user_id = ?",
+                (user["id"],),
+            ).fetchone()["n"]
+            if count >= self.state.character_max_cards:
+                raise UserApiError(
+                    400, "角色卡数量已达上限（%d 张）" % self.state.character_max_cards
+                )
+            if avatar_raw is not None:
+                total = conn.execute(
+                    "SELECT COALESCE(SUM(avatar_size), 0) AS n "
+                    "FROM user_character_cards WHERE user_id = ?",
+                    (user["id"],),
+                ).fetchone()["n"]
+                if total + len(avatar_raw) > self.state.character_max_total_avatar_bytes:
+                    raise UserApiError(413, "云端立绘总容量已达上限")
+            cur = conn.execute(
+                "INSERT INTO user_character_cards "
+                "(user_id, name, format, card_json, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (user["id"], name, fmt, card_json, now, now),
+            )
+            card_id = cur.lastrowid
+            if avatar_raw is not None:
+                rel, sha, size = self._write_avatar_file(
+                    user["id"], card_id, avatar_raw
+                )
+                conn.execute(
+                    "UPDATE user_character_cards SET avatar_file = ?, "
+                    "avatar_sha256 = ?, avatar_size = ? WHERE id = ?",
+                    (rel, sha, size, card_id),
+                )
+            conn.commit()
+            row = conn.execute(
+                "SELECT * FROM user_character_cards WHERE id = ?", (card_id,)
+            ).fetchone()
+        return self._character_detail_data(row)
+
+    def character_update(self, headers, card_id, data):
+        revision = data.get("revision")
+        if isinstance(revision, bool) or not isinstance(revision, int):
+            raise UserApiError(400, "缺少或不合法的 revision")
+        updates = {}
+        if "name" in data:
+            updates["name"] = self._validate_character_name(data.get("name"))
+        if "format" in data:
+            updates["format"] = self._validate_character_format(data.get("format"))
+        if "card" in data:
+            updates["card_json"] = self._serialize_card(data.get("card"))
+        avatar_change = None  # None=不修改；"remove"=移除；bytes=替换
+        if data.get("removeAvatar") is True:
+            avatar_change = "remove"
+        elif "avatarBase64" in data:
+            if data.get("avatarBase64") in (None, ""):
+                avatar_change = "remove"
+            else:
+                avatar_change = self._parse_avatar_bytes(data.get("avatarBase64"))
+        if not updates and avatar_change is None:
+            raise UserApiError(400, "没有可更新的字段")
+        old_rel = None
+        with self.state.db() as conn:
+            user, row = self._owned_character(conn, headers, card_id)
+            if row["revision"] != revision:
+                raise UserApiError(409, "角色卡已被更新，请刷新后重试")
+            if isinstance(avatar_change, bytes):
+                total = conn.execute(
+                    "SELECT COALESCE(SUM(avatar_size), 0) AS n "
+                    "FROM user_character_cards WHERE user_id = ?",
+                    (user["id"],),
+                ).fetchone()["n"]
+                old_size = row["avatar_size"] or 0
+                if (
+                    total - old_size + len(avatar_change)
+                    > self.state.character_max_total_avatar_bytes
+                ):
+                    raise UserApiError(413, "云端立绘总容量已达上限")
+            now = now_ts()
+            old_rel = row["avatar_file"]
+            if isinstance(avatar_change, bytes):
+                rel, sha, size = self._write_avatar_file(
+                    user["id"], card_id, avatar_change
+                )
+                updates["avatar_file"] = rel
+                updates["avatar_sha256"] = sha
+                updates["avatar_size"] = size
+            elif avatar_change == "remove":
+                updates["avatar_file"] = None
+                updates["avatar_sha256"] = None
+                updates["avatar_size"] = 0
+            new_revision = row["revision"] + 1
+            sets = ", ".join("%s = ?" % k for k in updates)
+            params = list(updates.values())
+            sql = (
+                "UPDATE user_character_cards SET %srevision = ?, updated_at = ? "
+                "WHERE id = ? AND user_id = ? AND revision = ?"
+                % (sets + ", " if sets else "")
+            )
+            params += [new_revision, now, card_id, user["id"], revision]
+            cur = conn.execute(sql, params)
+            if cur.rowcount != 1:
+                raise UserApiError(409, "角色卡已被更新，请刷新后重试")
+            conn.commit()
+            row = conn.execute(
+                "SELECT * FROM user_character_cards WHERE id = ?", (card_id,)
+            ).fetchone()
+        if avatar_change == "remove" and old_rel:
+            _safe_remove(self._avatar_abs_path(old_rel))
+        return self._character_detail_data(row)
+
+    def character_delete(self, headers, card_id):
+        with self.state.db() as conn:
+            user, row = self._owned_character(conn, headers, card_id)
+            conn.execute(
+                "DELETE FROM user_character_cards WHERE id = ? AND user_id = ?",
+                (card_id, user["id"]),
+            )
+            conn.commit()
+        if row["avatar_file"]:
+            _safe_remove(self._avatar_abs_path(row["avatar_file"]))
+        return None
 
 
 # ---------- HTTP 层 ----------
@@ -1814,13 +2195,13 @@ class Handler(BaseHTTPRequestHandler):
             return xff.split(",")[0].strip()[:64]
         return self.client_address[0]
 
-    def _read_json(self):
+    def _read_json(self, max_bytes=MAX_BODY_BYTES):
         raw_len = self.headers.get("Content-Length", "0")
         try:
             length = int(raw_len)
         except ValueError:
             raise ApiError(400, "invalid_request", "Content-Length 不合法")
-        if length < 0 or length > MAX_BODY_BYTES:
+        if length < 0 or length > max_bytes:
             raise ApiError(413, "payload_too_large", "请求体过大")
         if length == 0:
             return {}
@@ -1844,6 +2225,16 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self._send_cors()
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_bytes(self, status, content_type, body):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -1880,6 +2271,8 @@ class Handler(BaseHTTPRequestHandler):
             m_user = re.fullmatch(r"/api/v1/users/(\d+)", path)
             m_public_profile = re.fullmatch(r"/api/v1/user/profile/(\d+)", path)
             m_download = re.fullmatch(r"/api/v1/download/(github|gitee)", path)
+            m_character_avatar = re.fullmatch(r"/api/v1/characters/(\d+)/avatar", path)
+            m_character = re.fullmatch(r"/api/v1/characters/(\d+)", path)
             m_admin_user_action = re.fullmatch(
                 r"/api/v1/admin/users/(\d+)/(ban|unban|mute|unmute|set-admin|remove-admin|delete)", path
             )
@@ -1923,6 +2316,33 @@ class Handler(BaseHTTPRequestHandler):
                 user_envelope = True
             elif m_download and method == "GET":
                 result = api.download_link(m_download.group(1), headers)
+                user_envelope = True
+            elif method == "GET" and path == "/api/v1/characters":
+                result = api.characters_list(headers)
+                user_envelope = True
+            elif method == "POST" and path == "/api/v1/characters":
+                result = api.character_create(
+                    headers, self._read_json(MAX_CHARACTER_BODY_BYTES)
+                )
+                user_envelope = True
+            elif m_character_avatar and method == "GET":
+                avatar_bytes = api.character_avatar(
+                    headers, int(m_character_avatar.group(1))
+                )
+                self._send_bytes(200, "image/png", avatar_bytes)
+                return
+            elif m_character and method == "GET":
+                result = api.character_detail(headers, int(m_character.group(1)))
+                user_envelope = True
+            elif m_character and method == "PUT":
+                result = api.character_update(
+                    headers,
+                    int(m_character.group(1)),
+                    self._read_json(MAX_CHARACTER_BODY_BYTES),
+                )
+                user_envelope = True
+            elif m_character and method == "DELETE":
+                result = api.character_delete(headers, int(m_character.group(1)))
                 user_envelope = True
             elif m_user and method == "GET":
                 result = api.get_user(int(m_user.group(1)))

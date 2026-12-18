@@ -19,7 +19,9 @@ import '../../../app/providers.dart';
 import '../../../app/theme.dart';
 import '../../../core/widgets/glass.dart';
 import '../../../l10n/app_language.dart';
+import '../../characters/domain/reply_settings.dart';
 import '../../characters/presentation/image_crop_page.dart';
+import '../../characters/presentation/reply_settings_fields.dart';
 import '../data/app_settings_repository.dart';
 import '../domain/user_profile.dart';
 import 'api_profiles_page.dart';
@@ -42,6 +44,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   bool _autoRetryEnabled = true;
   int _contextWindowTokens = kContextWindowDefault;
   int _contextOtherTokens = kContextWindowOtherDefault;
+  int _replySegments = kReplySegmentsDefault;
+  int _replyChars = kReplyCharsDefault;
 
   @override
   void initState() {
@@ -50,6 +54,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     _loadMemory();
     _loadAutoRetry();
     _loadContextWindow();
+    _loadReplySettings();
   }
 
   Future<void> _loadTheme() async {
@@ -99,6 +104,32 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         _contextOtherTokens = other;
       });
     }
+  }
+
+  Future<void> _loadReplySettings() async {
+    final repo = ref.read(appSettingsRepositoryProvider);
+    final segments = await repo.replyMaxSegments();
+    final chars = await repo.replyMaxChars();
+    if (mounted) {
+      setState(() {
+        _replySegments = segments;
+        _replyChars = chars;
+      });
+    }
+  }
+
+  Future<void> _openReplySettingsSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _GlobalReplySettingsSheet(
+        repo: ref.read(appSettingsRepositoryProvider),
+        segments: _replySegments,
+        chars: _replyChars,
+      ),
+    );
+    await _loadReplySettings();
   }
 
   Future<void> _openContextWindowSheet() async {
@@ -296,6 +327,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => unawaited(_openContextWindowSheet()),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.short_text_outlined),
+                    title: const AppText('回复设置'),
+                    subtitle: Text(
+                      trArgs('每轮最多 {n} 条 · 每条约 {c} 字', {
+                        'n': '$_replySegments',
+                        'c': '$_replyChars',
+                      }),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => unawaited(_openReplySettingsSheet()),
                   ),
                   ListTile(
                     leading: const Icon(Icons.translate),
@@ -552,6 +595,73 @@ String _fmtTokens(int n) {
     buf.write(s[i]);
   }
   return buf.toString();
+}
+
+/// 全局默认回复条数/长度弹层；改动即时落库（v2.4 M3）。
+class _GlobalReplySettingsSheet extends StatefulWidget {
+  final AppSettingsRepository repo;
+  final int segments;
+  final int chars;
+
+  const _GlobalReplySettingsSheet({
+    required this.repo,
+    required this.segments,
+    required this.chars,
+  });
+
+  @override
+  State<_GlobalReplySettingsSheet> createState() =>
+      _GlobalReplySettingsSheetState();
+}
+
+class _GlobalReplySettingsSheetState extends State<_GlobalReplySettingsSheet> {
+  late int _segments = widget.segments;
+  late int _chars = widget.chars;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppText('回复设置', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 4),
+              AppText(
+                '全局默认值；角色或会话可单独覆盖。仅影响之后的回复。',
+                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 16),
+              ReplySegmentsStepper(
+                value: _segments,
+                onChanged: (v) {
+                  setState(() => _segments = v);
+                  unawaited(widget.repo.setReplyMaxSegments(v));
+                },
+              ),
+              const SizedBox(height: 16),
+              ReplyCharsSelector(
+                value: _chars,
+                onChanged: (v) {
+                  setState(() => _chars = v);
+                  unawaited(widget.repo.setReplyMaxChars(v));
+                },
+              ),
+              const SizedBox(height: 8),
+              AppText(
+                '条数 1–8；长度 20–500 字。默认 4 条 / 80 字。',
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// 上下文窗口 + 跨会话原文预算的底部弹层；改动即时落库。
