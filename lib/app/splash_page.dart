@@ -1,4 +1,4 @@
-/// 启动过渡页：深空渐变底 + 应用图标 + 标语 + 工作室署名。
+/// 启动过渡页：深空渐变底 + 角色立绘 + 标语 + 工作室署名。
 ///
 /// 展示约 2 秒后自动进入主界面；任意点按可跳过。
 library;
@@ -87,14 +87,14 @@ class _SplashPageState extends State<SplashPage>
               child: Column(
                 children: [
                   const Spacer(flex: 3),
-                  // 应用图标 + 霓虹光晕。
+                  // 角色立绘 + 霓虹光晕（2:3 竖图）。
                   ScaleTransition(
                     scale: _scale,
                     child: Container(
-                      width: 168,
-                      height: 168,
+                      width: 176,
+                      height: 264,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(36),
+                        borderRadius: BorderRadius.circular(28),
                         boxShadow: [
                           BoxShadow(
                             color: BrandColors.violet.withValues(alpha: 0.45),
@@ -104,9 +104,9 @@ class _SplashPageState extends State<SplashPage>
                         ],
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(36),
+                        borderRadius: BorderRadius.circular(28),
                         child: Image.asset(
-                          'assets/branding/app_icon.png',
+                          'assets/branding/splash_character.png',
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) =>
                               const Icon(Icons.favorite, size: 96),
