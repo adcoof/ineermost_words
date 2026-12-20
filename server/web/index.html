@@ -9,7 +9,7 @@
   <link rel="apple-touch-icon" href="/assets/img/icon-180.png">
   <title>心语 · 后台管理</title>
   <link rel="stylesheet" href="/assets/css/style.css">
-  <link rel="stylesheet" href="admin.css?v=9">
+  <link rel="stylesheet" href="admin.css?v=10">
 </head>
 <body>
   <div class="bg" aria-hidden="true">
@@ -131,6 +131,19 @@
           <div id="trend-chart" class="chart-wrap"></div>
           <div id="trend-table-wrap" class="table-wrap" hidden>
             <table class="data-table" id="trend-table"></table>
+          </div>
+        </section>
+
+        <section class="admin-card chart-card">
+          <div class="card-head">
+            <div>
+              <h2>用户地区来源</h2>
+              <p class="card-sub" id="region-subtitle">按近 7 天活跃安装最近一次 IP 归属省份统计</p>
+            </div>
+          </div>
+          <div class="region-chart-layout">
+            <div id="region-chart" class="region-chart"></div>
+            <div id="region-legend" class="region-legend"></div>
           </div>
         </section>
       </section>
@@ -280,6 +293,6 @@
   <div id="viz-tooltip" class="viz-tooltip" hidden></div>
 
   <script src="/assets/js/main.js"></script>
-  <script src="admin.js?v=11"></script>
+  <script src="admin.js?v=12"></script>
 </body>
 </html>

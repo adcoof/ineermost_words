@@ -33,6 +33,14 @@ class ApiTestCase(unittest.TestCase):
         self.base = "http://127.0.0.1:%d" % self.port
         self._admin_ctx = None
         self.no_auto_admin = False
+        # 管理端 IP 省份解析默认使用本地假实现，避免测试访问外部网络。
+        self.ip_geo_map = {}
+        self.ip_geo_calls = []
+        self.server.api.state.ip_geolocator = self._fake_ip_geolocator
+
+    def _fake_ip_geolocator(self, ips):
+        self.ip_geo_calls.append(list(ips))
+        return {ip: self.ip_geo_map[ip] for ip in ips if ip in self.ip_geo_map}
 
     def tearDown(self):
         self.server.shutdown()
@@ -844,6 +852,82 @@ class ApiTestCase(unittest.TestCase):
         self.assertEqual(today["avg_duration_seconds"], 500)
         # 无活跃用户的日子人均为 0，而不是除零报错
         self.assertEqual(stats["daily"][0]["avg_duration_seconds"], 0)
+
+    def test_ip_province_normalize(self):
+        self.assertEqual(backend.normalize_province_name("中国", "广东省", "广州市"), "广东")
+        self.assertEqual(backend.normalize_province_name("中国", "内蒙古自治区", "呼和浩特"), "内蒙古")
+        self.assertEqual(backend.normalize_province_name("中国", "北京市", "北京"), "北京")
+        self.assertEqual(backend.normalize_province_name("中国", "广西壮族自治区", ""), "广西")
+        self.assertEqual(backend.normalize_province_name("美国", "弗吉尼亚州", "Ashburn"), "美国")
+        self.assertEqual(backend.normalize_province_name("中国", "", "深圳市"), "深圳")
+        self.assertEqual(backend.normalize_province_name("", "", ""), "未知")
+
+    def test_admin_overview_region_pie_and_cache(self):
+        self.ip_geo_map = {"114.114.114.114": "广东", "223.5.5.5": "浙江"}
+        now = backend.now_ts()
+        with backend.ClosingConn(backend.connect(self.db_path)) as conn:
+            rows = [
+                # install-a 最近一次 IP 为 223.5.5.5（浙江），较早的 114 不应计入
+                ("install-a-0001", "sa1", now - 300, now - 200, "114.114.114.114"),
+                ("install-a-0001", "sa2", now - 100, now - 50, "223.5.5.5"),
+                ("install-b-0001", "sb1", now - 200, now - 100, "114.114.114.114"),
+                # 内网 IP 不触发外部查询
+                ("install-c-0001", "sc1", now - 200, now - 100, "127.0.0.1"),
+            ]
+            for install, sess, started, seen, ip in rows:
+                conn.execute(
+                    "INSERT INTO usage_sessions (install_id, session_id, started_at, last_seen_at, "
+                    "ended_at, duration_seconds, ip, platform) VALUES (?, ?, ?, ?, ?, 60, ?, 'android')",
+                    (install, sess, started, seen, seen, ip),
+                )
+        code, stats = self.request("GET", "/api/v1/admin/overview?days=7")
+        self.assertEqual(code, 200)
+        regions = {r["province"]: r["count"] for r in stats["regions"]}
+        self.assertEqual(regions, {"浙江": 1, "广东": 1, "内网": 1})
+        # 公开 IP 批量查询一次，127.0.0.1 不传外部
+        self.assertEqual(len(self.ip_geo_calls), 1)
+        self.assertNotIn("127.0.0.1", self.ip_geo_calls[0])
+        self.assertEqual(set(self.ip_geo_calls[0]), {"114.114.114.114", "223.5.5.5"})
+
+        # 再次请求命中缓存，不再触发外部查询
+        code, stats2 = self.request("GET", "/api/v1/admin/overview?days=7")
+        self.assertEqual(code, 200)
+        self.assertEqual(len(self.ip_geo_calls), 1)
+        self.assertEqual(
+            {r["province"]: r["count"] for r in stats2["regions"]},
+            {"浙江": 1, "广东": 1, "内网": 1},
+        )
+        with backend.ClosingConn(backend.connect(self.db_path)) as conn:
+            cached = {
+                r["ip"]: r["province"]
+                for r in conn.execute("SELECT ip, province FROM ip_regions").fetchall()
+            }
+        self.assertEqual(cached, {"114.114.114.114": "广东", "223.5.5.5": "浙江"})
+
+    def test_admin_user_usage_ip_province(self):
+        code, reg = self.register_user(username="bob", email="bob@example.com")
+        bob_id = reg["data"]["user"]["id"]
+        self.ip_geo_map = {"114.114.114.114": "广东", "223.5.5.5": "浙江"}
+        now = backend.now_ts()
+        with backend.ClosingConn(backend.connect(self.db_path)) as conn:
+            rows = [
+                ("install-bob-0001", "sess-bob-1", now - 300, now - 200, "223.5.5.5"),
+                ("install-bob-0001", "sess-bob-2", now - 120, now - 20, "114.114.114.114"),
+            ]
+            for install, sess, started, seen, ip in rows:
+                conn.execute(
+                    "INSERT INTO usage_sessions (install_id, session_id, user_id, started_at, "
+                    "last_seen_at, ended_at, duration_seconds, ip, app_version, platform) "
+                    "VALUES (?, ?, ?, ?, ?, ?, 100, ?, '2.4.1+20', 'android')",
+                    (install, sess, bob_id, started, seen, seen, ip),
+                )
+        code, data = self.request("GET", "/api/v1/admin/users/%d/usage?days=7" % bob_id)
+        self.assertEqual(code, 200)
+        self.assertEqual(data["summary"]["last_ip"], "114.114.114.114")
+        self.assertEqual(data["summary"]["last_ip_province"], "广东")
+        by_ip = {r["ip"]: r["ip_province"] for r in data["recent_sessions"]}
+        self.assertEqual(by_ip, {"114.114.114.114": "广东", "223.5.5.5": "浙江"})
+        self.assertEqual(len(self.ip_geo_calls), 1)
 
     def test_admin_user_usage_detail(self):
         code, reg = self.register_user(username="bob", email="bob@example.com")

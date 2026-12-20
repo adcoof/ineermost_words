@@ -29,6 +29,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -39,6 +40,7 @@ import struct
 import sys
 import threading
 import time
+import urllib.request
 from email.message import EmailMessage
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -187,6 +189,12 @@ CREATE TABLE IF NOT EXISTS user_character_cards (
 );
 CREATE INDEX IF NOT EXISTS idx_user_character_cards_user
   ON user_character_cards(user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS ip_regions (
+  ip TEXT PRIMARY KEY,
+  province TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 """
 
 
@@ -227,6 +235,76 @@ def _safe_remove(path):
         os.remove(path)
     except OSError:
         pass
+
+
+# ---------- IP 归属地（管理后台统计用，带本地缓存） ----------
+
+IP_LOOKUP_TIMEOUT_SECONDS = 8
+
+
+def normalize_province_name(country, region, city):
+    """把 ip-api 返回的国家/省/市归一成简短省份名；国外返回国家名。"""
+    country = (country or "").strip()
+    region = (region or "").strip()
+    city = (city or "").strip()
+    if country and country not in ("中国", "China", "中华人民共和国"):
+        return country
+    if region:
+        for suffix in (
+            "特别行政区",
+            "壮族自治区",
+            "回族自治区",
+            "维吾尔自治区",
+            "自治区",
+            "省",
+            "市",
+        ):
+            if region.endswith(suffix) and len(region) > len(suffix):
+                region = region[: -len(suffix)]
+                break
+        return region
+    if city:
+        return city[:-1] if city.endswith("市") and len(city) > 1 else city
+    return "未知"
+
+
+def lookup_ip_provinces(ips):
+    """批量调用 ip-api.com 查询 IP 省份（每批最多 100 个）；失败时返回已解析部分。"""
+    result = {}
+    unique = [ip for ip in dict.fromkeys(ips) if ip]
+    endpoint = os.environ.get(
+        "INNERMOSTWORDS_IP_LOOKUP_URL",
+        "http://ip-api.com/batch?fields=query,country,regionName,city&lang=zh-CN",
+    )
+    for i in range(0, len(unique), 100):
+        chunk = unique[i : i + 100]
+        try:
+            req = urllib.request.Request(
+                endpoint,
+                data=json.dumps(chunk).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "User-Agent": "ineermostwords-api/" + API_VERSION,
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=IP_LOOKUP_TIMEOUT_SECONDS) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            if isinstance(data, list):
+                for item in data:
+                    if not isinstance(item, dict):
+                        continue
+                    query = item.get("query")
+                    if not query:
+                        continue
+                    province = normalize_province_name(
+                        item.get("country"), item.get("regionName"), item.get("city")
+                    )
+                    if province and province != "未知":
+                        result[query] = province
+        except Exception:
+            continue
+    return result
 
 
 class ClosingConn:
@@ -589,9 +667,12 @@ class RateLimiter:
 # ---------- 应用状态 ----------
 
 class AppState:
-    def __init__(self, db_path, jwt_secret=None, mailer=None, jwt_expiration=None):
+    def __init__(
+        self, db_path, jwt_secret=None, mailer=None, jwt_expiration=None, ip_geolocator=None
+    ):
         self.db_path = db_path
         self.jwt_secret = jwt_secret or os.environ.get("INNERMOSTWORDS_JWT_SECRET") or secrets.token_urlsafe(48)
+        self.ip_geolocator = ip_geolocator or lookup_ip_provinces
         env_exp = os.environ.get("INNERMOSTWORDS_JWT_EXPIRATION", "")
         try:
             exp = int(env_exp) if env_exp else DEFAULT_JWT_EXPIRATION_SECONDS
@@ -1554,6 +1635,64 @@ class Api:
 
     # ---- 管理统计 ----
 
+    def _resolve_ip_regions(self, conn, ips):
+        """解析 IP 省份：内网/非法直接归类，公网 IP 先查缓存再批量查询外部服务。"""
+        provinces = {}
+        need_lookup = []
+        seen = set()
+        for raw in ips:
+            if not isinstance(raw, str):
+                continue
+            ip = raw.strip()
+            if not ip or ip in seen:
+                continue
+            seen.add(ip)
+            try:
+                addr = ipaddress.ip_address(ip)
+                if not addr.is_global:
+                    provinces[ip] = "内网"
+                    continue
+            except ValueError:
+                provinces[ip] = "未知"
+                continue
+            need_lookup.append(ip)
+        if not need_lookup:
+            return provinces
+        cached = {}
+        for i in range(0, len(need_lookup), 400):
+            chunk = need_lookup[i : i + 400]
+            placeholders = ",".join("?" for _ in chunk)
+            rows = conn.execute(
+                "SELECT ip, province FROM ip_regions WHERE ip IN (%s)" % placeholders,
+                chunk,
+            ).fetchall()
+            for row in rows:
+                cached[row["ip"]] = row["province"]
+        missing = [ip for ip in need_lookup if ip not in cached]
+        if missing:
+            try:
+                fresh = self.state.ip_geolocator(missing) or {}
+            except Exception:
+                fresh = {}
+            now = now_ts()
+            for ip in missing:
+                province = fresh.get(ip) if isinstance(fresh, dict) else None
+                if (
+                    isinstance(province, str)
+                    and province.strip()
+                    and province.strip() != "未知"
+                ):
+                    province = province.strip()
+                    cached[ip] = province
+                    conn.execute(
+                        "INSERT OR REPLACE INTO ip_regions (ip, province, updated_at) "
+                        "VALUES (?, ?, ?)",
+                        (ip, province, now),
+                    )
+        for ip in need_lookup:
+            provinces[ip] = cached.get(ip, "未知")
+        return provinces
+
     def admin_overview(self, query):
         try:
             days = int((query.get("days") or ["7"])[0])
@@ -1624,9 +1763,36 @@ class Api:
                     ),
                     "survey_responses": d_resp,
                 })
+            # 用户地区来源：近 N 天每个活跃安装取最近一次非空 IP 的省份
+            region_ips = {}
+            for r in conn.execute(
+                "SELECT install_id, ip FROM usage_sessions "
+                "WHERE last_seen_at >= ? AND ip IS NOT NULL AND ip != '' "
+                "ORDER BY last_seen_at DESC, id DESC",
+                (cutoff,),
+            ).fetchall():
+                if r["install_id"] not in region_ips:
+                    region_ips[r["install_id"]] = r["ip"]
+            region_provinces = self._resolve_ip_regions(conn, region_ips.values())
+            region_counts = {}
+            for r in conn.execute(
+                "SELECT DISTINCT install_id FROM usage_sessions WHERE last_seen_at >= ?",
+                (cutoff,),
+            ).fetchall():
+                install_id = r["install_id"]
+                ip = region_ips.get(install_id)
+                province = region_provinces.get(ip, "未知") if ip else "未知"
+                region_counts[province] = region_counts.get(province, 0) + 1
+            regions = [
+                {"province": province, "count": count}
+                for province, count in sorted(
+                    region_counts.items(), key=lambda kv: (-kv[1], kv[0])
+                )
+            ]
         return {
             "range_days": days,
             "generated_at": now,
+            "regions": regions,
             "totals": {
                 "users": total_users,
                 "new_users": new_users,
@@ -1769,6 +1935,11 @@ class Api:
                 "GROUP BY version ORDER BY sessions DESC LIMIT 5",
                 (user_id,),
             ).fetchall()
+            ip_provinces = self._resolve_ip_regions(
+                conn,
+                ([last_row["ip"]] if last_row and last_row["ip"] else [])
+                + [r["ip"] for r in recent if r["ip"]],
+            )
         sessions = summary["sessions"] or 0
         duration = summary["duration"] or 0
         return {
@@ -1784,6 +1955,11 @@ class Api:
                 "installs": summary["installs"] or 0,
                 "ip_count": summary["ip_count"] or 0,
                 "last_ip": last_row["ip"] if last_row else None,
+                "last_ip_province": (
+                    ip_provinces.get(last_row["ip"], "未知")
+                    if last_row and last_row["ip"]
+                    else None
+                ),
                 "range_sessions": range_row["sessions"] or 0,
                 "range_duration_seconds": range_row["duration"] or 0,
             },
@@ -1796,6 +1972,9 @@ class Api:
                 "ended_at": r["ended_at"],
                 "duration_seconds": r["duration_seconds"],
                 "ip": r["ip"],
+                "ip_province": (
+                    ip_provinces.get(r["ip"], "未知") if r["ip"] else None
+                ),
                 "app_version": r["app_version"],
                 "platform": r["platform"],
             } for r in recent],
@@ -2422,8 +2601,22 @@ class Handler(BaseHTTPRequestHandler):
         self._dispatch("DELETE")
 
 
-def create_server(db_path, host="127.0.0.1", port=8787, jwt_secret=None, mailer=None, jwt_expiration=None):
-    state = AppState(db_path, jwt_secret=jwt_secret, mailer=mailer, jwt_expiration=jwt_expiration)
+def create_server(
+    db_path,
+    host="127.0.0.1",
+    port=8787,
+    jwt_secret=None,
+    mailer=None,
+    jwt_expiration=None,
+    ip_geolocator=None,
+):
+    state = AppState(
+        db_path,
+        jwt_secret=jwt_secret,
+        mailer=mailer,
+        jwt_expiration=jwt_expiration,
+        ip_geolocator=ip_geolocator,
+    )
     server = ThreadingHTTPServer((host, port), Handler)
     server.daemon_threads = True
     server.api = Api(state)

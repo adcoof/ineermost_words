@@ -289,6 +289,24 @@ html[data-theme="daylight"] .form-error { color: #c0392b; }
 .chart-wrap { width: 100%; min-height: 280px; position: relative; }
 .chart-wrap svg { display: block; width: 100%; height: 280px; overflow: visible; }
 .chart-empty { min-height: 240px; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+.region-chart-layout { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.region-chart { width: 220px; max-width: 100%; flex: 0 0 220px; }
+.region-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.region-slice { stroke: var(--surface); stroke-width: 1.5; cursor: pointer; outline: none; transition: opacity 0.15s ease; }
+.region-slice:hover, .region-slice:focus { opacity: 0.82; }
+.region-total { fill: var(--text); font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.region-total-label { fill: var(--muted); font-size: 11px; }
+.region-legend {
+  flex: 1;
+  min-width: 180px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px 16px;
+}
+.region-legend-item { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 4px 0; }
+.region-swatch { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.region-legend-name { color: var(--text); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.region-legend-value { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .axis-text { fill: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .grid-line { stroke: var(--line); stroke-width: 1; shape-rendering: crispEdges; }
 .axis-line { stroke: var(--line-strong); stroke-width: 1; shape-rendering: crispEdges; }

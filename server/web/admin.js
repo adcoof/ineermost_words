@@ -354,6 +354,94 @@
     $('overview-updated').textContent = '更新于 ' + fmtDateTime(data.generated_at);
     renderTrendChart();
     renderTrendTable();
+    renderRegionChart();
+  }
+
+  var REGION_COLORS = [
+    '#8e7cff', '#4dc9ff', '#ff7bac', '#5ce0b0', '#ffb86b', '#b57bff',
+    '#6be3ff', '#ff8f6b', '#9be36b', '#e36bb5', '#73c6ff', '#ffd36b'
+  ];
+
+  function renderRegionChart() {
+    var container = $('region-chart');
+    var legend = $('region-legend');
+    if (!container || !legend) return;
+    container.textContent = '';
+    legend.textContent = '';
+    var data = state.overview;
+    var regions = ((data && data.regions) || []).filter(function (r) {
+      return r && Number(r.count) > 0;
+    });
+    var total = 0;
+    regions.forEach(function (r) { total += Number(r.count) || 0; });
+    if (!regions.length || !total) {
+      container.appendChild(h('div', { class: 'chart-empty', text: '暂无地区数据' }));
+      $('region-subtitle').textContent = '按近 ' + ((data && data.range_days) || state.days) + ' 天活跃安装最近一次 IP 归属省份统计';
+      return;
+    }
+    $('region-subtitle').textContent = '按近 ' + data.range_days + ' 天活跃安装最近一次 IP 归属省份统计 · 共 ' + fmtNumber(total) + ' 台';
+    var size = 220;
+    var cx = 110, cy = 110, rOuter = 92, rInner = 56;
+    var svg = s('svg', {
+      viewBox: '0 0 ' + size + ' ' + size,
+      width: size, height: size, role: 'img',
+      'aria-label': '用户地区来源饼状图，共 ' + regions.length + ' 个地区'
+    });
+    var angle = -Math.PI / 2;
+    regions.forEach(function (item, idx) {
+      var value = Number(item.count) || 0;
+      var frac = value / total;
+      var start = angle;
+      var end = angle + frac * Math.PI * 2;
+      var color = REGION_COLORS[idx % REGION_COLORS.length];
+      var pct = (frac * 100).toFixed(1).replace(/\.0$/, '');
+      var tip = item.province + '：' + fmtNumber(value) + ' 台（' + pct + '%）';
+      var d;
+      if (regions.length === 1 || frac >= 0.9999) {
+        d = 'M ' + cx + ' ' + (cy - rOuter) +
+          ' A ' + rOuter + ' ' + rOuter + ' 0 1 1 ' + (cx - 0.01) + ' ' + (cy - rOuter) +
+          ' L ' + (cx - 0.01) + ' ' + (cy - rInner) +
+          ' A ' + rInner + ' ' + rInner + ' 0 1 0 ' + cx + ' ' + (cy - rInner) + ' Z';
+      } else {
+        var large = frac > 0.5 ? 1 : 0;
+        var x1 = cx + rOuter * Math.cos(start), y1 = cy + rOuter * Math.sin(start);
+        var x2 = cx + rOuter * Math.cos(end), y2 = cy + rOuter * Math.sin(end);
+        var x3 = cx + rInner * Math.cos(end), y3 = cy + rInner * Math.sin(end);
+        var x4 = cx + rInner * Math.cos(start), y4 = cy + rInner * Math.sin(start);
+        d = 'M ' + x1 + ' ' + y1 +
+          ' A ' + rOuter + ' ' + rOuter + ' 0 ' + large + ' 1 ' + x2 + ' ' + y2 +
+          ' L ' + x3 + ' ' + y3 +
+          ' A ' + rInner + ' ' + rInner + ' 0 ' + large + ' 0 ' + x4 + ' ' + y4 + ' Z';
+      }
+      var path = s('path', {
+        d: d, fill: color, class: 'region-slice',
+        tabindex: '0', 'aria-label': tip
+      });
+      path.addEventListener('pointermove', function (ev) { showTip(tip, ev.clientX, ev.clientY); });
+      path.addEventListener('pointerleave', hideTip);
+      path.addEventListener('focus', function () {
+        var rect = path.getBoundingClientRect();
+        showTip(tip, rect.left + rect.width / 2, rect.top);
+      });
+      path.addEventListener('blur', hideTip);
+      svg.appendChild(path);
+      angle = end;
+
+      var swatch = h('span', { class: 'region-swatch' });
+      swatch.style.background = color;
+      legend.appendChild(h('div', { class: 'region-legend-item' },
+        swatch,
+        h('span', { class: 'region-legend-name', text: item.province }),
+        h('span', { class: 'region-legend-value', text: fmtNumber(value) + ' 台 · ' + pct + '%' })
+      ));
+    });
+    var totalText = s('text', { x: cx, y: cy - 2, 'text-anchor': 'middle', class: 'region-total' });
+    totalText.textContent = fmtNumber(total);
+    svg.appendChild(totalText);
+    var totalLabel = s('text', { x: cx, y: cy + 16, 'text-anchor': 'middle', class: 'region-total-label' });
+    totalLabel.textContent = '活跃安装';
+    svg.appendChild(totalLabel);
+    container.appendChild(svg);
   }
 
   var METRICS = {
@@ -884,7 +972,8 @@
       ['平均每次', fmtDuration(s.avg_session_seconds)],
       ['活跃天数', fmtNumber(s.active_days) + ' 天'],
       ['最近使用', fmtDateTime(s.last_used_at)],
-      ['最近 IP', s.last_ip || '—']
+      ['最近 IP', s.last_ip || '—'],
+      ['最近 IP 省份', s.last_ip_province || '—']
     ];
     var statGrid = h('div', { class: 'usage-stat-grid' });
     tiles.forEach(function (t) {
@@ -938,7 +1027,8 @@
         h('th', { text: '最后活跃' }),
         h('th', { text: '时长' }),
         h('th', { text: '版本 / 平台' }),
-        h('th', { text: 'IP' })
+        h('th', { text: 'IP' }),
+        h('th', { text: 'IP 省份' })
       )));
       var tbody = h('tbody', {});
       recent.slice(0, 10).forEach(function (r) {
@@ -947,7 +1037,8 @@
           h('td', { text: fmtDateTime(r.last_seen_at) }),
           h('td', { text: fmtDuration(r.duration_seconds) }),
           h('td', { text: (r.app_version || '未知') + ' · ' + (r.platform || '—') }),
-          h('td', { text: r.ip || '—' })
+          h('td', { text: r.ip || '—' }),
+          h('td', { text: r.ip_province || '—' })
         ));
       });
       table.appendChild(tbody);
