@@ -27,6 +27,7 @@
 from __future__ import annotations
 
 import base64
+import concurrent.futures
 import hashlib
 import hmac
 import ipaddress
@@ -239,7 +240,7 @@ def _safe_remove(path):
 
 # ---------- IP 归属地（管理后台统计用，带本地缓存） ----------
 
-IP_LOOKUP_TIMEOUT_SECONDS = 8
+IP_LOOKUP_TIMEOUT_SECONDS = 6
 
 
 def normalize_province_name(country, region, city):
@@ -268,16 +269,67 @@ def normalize_province_name(country, region, city):
     return "未知"
 
 
+def _lookup_ip_pconline(ip):
+    """单个 IP 查询太平洋电脑网接口（国内快，GBK JSON）；失败返回 None。"""
+    try:
+        template = os.environ.get(
+            "INNERMOSTWORDS_PCONLINE_IP_URL",
+            "https://whois.pconline.com.cn/ipJson.jsp?ip=%s&json=true",
+        )
+        url = template % ip if "%s" in template else template
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=IP_LOOKUP_TIMEOUT_SECONDS) as resp:
+            raw = resp.read().decode("gbk", errors="ignore").strip()
+        start = raw.find("{")
+        end = raw.rfind("}")
+        if start < 0 or end <= start:
+            return None
+        data = json.loads(raw[start : end + 1])
+        if not isinstance(data, dict):
+            return None
+        pro = str(data.get("pro") or "").strip()
+        city = str(data.get("city") or "").strip()
+        if pro:
+            province = normalize_province_name("中国", pro, city)
+            if province and province != "未知":
+                return province
+        addr = str(data.get("addr") or "").strip()
+        if addr:
+            return addr.split()[0]
+    except Exception:
+        return None
+    return None
+
+
 def lookup_ip_provinces(ips):
-    """批量调用 ip-api.com 查询 IP 省份（每批最多 100 个）；失败时返回已解析部分。"""
-    result = {}
+    """批量查询 IP 省份：优先 pconline（国内快），失败的回退 ip-api.com 批量接口。"""
     unique = [ip for ip in dict.fromkeys(ips) if ip]
+    result = {}
+    if not unique:
+        return result
+    try:
+        workers = min(8, len(unique))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {pool.submit(_lookup_ip_pconline, ip): ip for ip in unique}
+            for future in concurrent.futures.as_completed(futures):
+                ip = futures[future]
+                try:
+                    province = future.result()
+                except Exception:
+                    province = None
+                if province and province != "未知":
+                    result[ip] = province
+    except Exception:
+        pass
+    missing = [ip for ip in unique if ip not in result]
+    if not missing:
+        return result
     endpoint = os.environ.get(
         "INNERMOSTWORDS_IP_LOOKUP_URL",
         "http://ip-api.com/batch?fields=query,country,regionName,city&lang=zh-CN",
     )
-    for i in range(0, len(unique), 100):
-        chunk = unique[i : i + 100]
+    for i in range(0, len(missing), 100):
+        chunk = missing[i : i + 100]
         try:
             req = urllib.request.Request(
                 endpoint,
