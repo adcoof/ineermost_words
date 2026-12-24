@@ -4,6 +4,8 @@
 /// 草稿只在内存里，退出页面即丢弃。
 library;
 
+import 'dart:async';
+
 import 'package:ai_roleplay_chat/l10n/app_localizations.dart';
 
 import 'package:ai_roleplay_chat/l10n/app_text.dart';
@@ -12,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../settings/data/app_settings_repository.dart';
 import '../application/character_assistant_service.dart';
 import '../data/character_repository.dart';
 import '../domain/character.dart';
@@ -43,8 +46,12 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
   final List<_WorkshopTurn> _turns = [];
 
   late CharacterRepository _repo;
+  late AppSettingsRepository _settings;
+  late Future<void> _creatorPromptLoaded;
   late CharacterAssistantService _assistant;
   late Character _draft;
+
+  String _creatorSystemPrompt = '';
 
   _WorkshopTurn? _pendingTurn;
   Set<String> _selected = {};
@@ -55,6 +62,8 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
     super.initState();
     _repo = ref.read(characterRepositoryProvider);
     _assistant = ref.read(characterAssistantProvider);
+    _settings = ref.read(appSettingsRepositoryProvider);
+    _creatorPromptLoaded = _loadCreatorSystemPrompt();
     _draft = widget.character ?? _repo.blank();
   }
 
@@ -62,6 +71,28 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
   void dispose() {
     _instruction.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadCreatorSystemPrompt() async {
+    final prompt = await _settings.characterCreatorSystemPrompt();
+    if (!mounted) return;
+    setState(() => _creatorSystemPrompt = prompt);
+  }
+
+  Future<void> _editCreatorSystemPrompt() async {
+    await _creatorPromptLoaded;
+    if (!mounted) return;
+    final next = await showDialog<String>(
+      context: context,
+      builder: (_) =>
+          _CreatorSystemPromptDialog(initialValue: _creatorSystemPrompt),
+    );
+    if (next == null || !mounted) return;
+    final normalized = next.trim();
+    await _settings.setCharacterCreatorSystemPrompt(normalized);
+    if (!mounted) return;
+    setState(() => _creatorSystemPrompt = normalized);
+    _toast(normalized.isEmpty ? tr('已恢复默认创作系统提示词') : tr('创作系统提示词已保存'));
   }
 
   bool get _isNew => widget.character == null;
@@ -79,8 +110,13 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
     });
     final turn = _WorkshopTurn(text);
     try {
+      await _creatorPromptLoaded;
       final patch = await _assistant.revise(
-        CharacterPatchRequest(base: _draft, instruction: text),
+        CharacterPatchRequest(
+          base: _draft,
+          instruction: text,
+          customSystemPrompt: _creatorSystemPrompt,
+        ),
       );
       if (!mounted) return;
       turn.patch = patch;
@@ -207,6 +243,21 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () => unawaited(_editCreatorSystemPrompt()),
+                    icon: const Icon(Icons.tune, size: 18),
+                    label: AppText(
+                      _creatorSystemPrompt.trim().isEmpty
+                          ? '设置创作系统提示词'
+                          : '编辑创作系统提示词',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
                 _DraftCard(draft: _draft, isNew: _isNew),
                 const SizedBox(height: 12),
                 if (_turns.isEmpty)
@@ -278,6 +329,72 @@ class _CharacterWorkshopPageState extends ConsumerState<CharacterWorkshopPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CreatorSystemPromptDialog extends StatefulWidget {
+  final String initialValue;
+
+  const _CreatorSystemPromptDialog({required this.initialValue});
+
+  @override
+  State<_CreatorSystemPromptDialog> createState() =>
+      _CreatorSystemPromptDialogState();
+}
+
+class _CreatorSystemPromptDialogState
+    extends State<_CreatorSystemPromptDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const AppText('创作系统提示词'),
+      content: SizedBox(
+        width: 520,
+        child: TextField(
+          controller: _controller,
+          autofocus: true,
+          minLines: 6,
+          maxLines: 10,
+          maxLength: kCharacterCreatorSystemPromptMaxChars,
+          decoration: InputDecoration(
+            hintText: tr('例如：多用黑色幽默，角色设定更克制'),
+            helperText: tr('作为内置规则的补充，不会覆盖输出格式与安全限制'),
+            helperMaxLines: 2,
+            border: const OutlineInputBorder(),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => setState(() {
+            _controller.clear();
+          }),
+          child: const AppText('恢复默认'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const AppText('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const AppText('确定'),
+        ),
+      ],
     );
   }
 }

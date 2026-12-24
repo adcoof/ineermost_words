@@ -4,7 +4,7 @@
 职责边界（重要，v1.1 起）：
 - 存账号（users / email_verification 表）、用户意愿问卷、公告、使用时长统计（含 IP），
   以及用户**主动上传**的云端角色卡（user_character_cards 表 + data/characters/ 立绘文件）。
-- 用户系统对齐 youdazi：邮箱验证码注册、用户名密码登录（JWT Bearer 令牌，24 小时）、
+- 用户系统对齐 youdazi：邮箱验证码注册、用户名密码登录（JWT Bearer 令牌，30 天）、
   找回密码、绑定邮箱、修改密码、个人资料。
 - 云端角色卡接口全部要求登录（JWT）且只允许访问本人数据；不做自动上传，管理后台不提供
   查看角色卡内容入口（仅随账号删除级联清理）。
@@ -16,7 +16,7 @@
   INNERMOSTWORDS_HOST               监听地址（默认 127.0.0.1）
   INNERMOSTWORDS_PORT               监听端口（默认 8787）
   INNERMOSTWORDS_JWT_SECRET         JWT 签名密钥（HS512）
-  INNERMOSTWORDS_JWT_EXPIRATION     令牌有效期秒数（默认 86400）
+  INNERMOSTWORDS_JWT_EXPIRATION     令牌有效期秒数（默认 2592000，即 30 天）
   INNERMOSTWORDS_SMTP_HOST          发信 SMTP 主机（如 smtp.163.com）
   INNERMOSTWORDS_SMTP_PORT          SMTP 端口（默认 465）
   INNERMOSTWORDS_SMTP_USERNAME      SMTP 账号
@@ -64,17 +64,17 @@ PBKDF2_ITERATIONS = 210_000
 HEARTBEAT_MAX_GAP_SECONDS = 300
 EMAIL_CODE_TTL_SECONDS = 300
 EMAIL_CODE_INTERVAL_SECONDS = 60
-DEFAULT_JWT_EXPIRATION_SECONDS = 86400
+DEFAULT_JWT_EXPIRATION_SECONDS = 30 * 24 * 60 * 60
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_\-一-龥]{2,24}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 INSTALL_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{8,64}$")
 SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{8,64}$")
 PLATFORMS = {"android", "ios", "windows", "macos", "linux", "web", "other"}
-# 网页下载需登录后由后端返回真实地址（当前版本 v2.4.1）
+# 网页下载需登录后由后端返回真实地址（当前版本 v2.4.2）
 DOWNLOAD_LINKS = {
-    "github": "https://github.com/adcoof/ineermost_words/releases/download/v2.4.1/app-release.apk",
-    "gitee": "https://gitee.com/phantexdream/ineermost_words/releases/download/v2.4.1/app-release.apk",
+    "github": "https://github.com/adcoof/ineermost_words/releases/download/v2.4.2/app-release.apk",
+    "gitee": "https://gitee.com/phantexdream/ineermost_words/releases/download/v2.4.2/app-release.apk",
 }
 
 SCHEMA = """

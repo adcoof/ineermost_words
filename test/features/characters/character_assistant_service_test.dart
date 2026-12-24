@@ -326,6 +326,32 @@ void main() {
       );
     });
 
+    test('自定义系统提示词附加在内置硬规则之后', () async {
+      final db = await _dbWithProfile();
+      addTearDown(db.close);
+      final api = _FakeApi(
+        '{"justification":"x","changes":['
+        '{"field":"personality","value":"更克制"}]}',
+      );
+      final service = CharacterAssistantService(
+        api: api,
+        profiles: ApiProfileRepository(db),
+      );
+
+      await service.revise(
+        CharacterPatchRequest(
+          base: _base(),
+          instruction: '生成角色',
+          customSystemPrompt: '  多用黑色幽默  ',
+        ),
+      );
+
+      final system = api.sent.single.first.content;
+      expect(system, contains('只输出一个 JSON'));
+      expect(system, contains('用户自定义补充'));
+      expect(system, contains('多用黑色幽默'));
+      expect(system.indexOf('只输出一个 JSON'), lessThan(system.indexOf('用户自定义补充')));
+    });
     test('没有默认供应商：不发请求', () async {
       final db = await _dbWithProfile(withProfile: false);
       addTearDown(db.close);

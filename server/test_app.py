@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 
@@ -250,6 +251,12 @@ class ApiTestCase(unittest.TestCase):
         # 中文用户名可以
         code, data = self.register_user(username="心语用户", email="cn@example.com")
         self.assertEqual(code, 200)
+
+    def test_default_login_token_expiration_is_one_month(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("INNERMOSTWORDS_JWT_EXPIRATION", None)
+            state = backend.AppState(self.db_path, jwt_secret=JWT_SECRET)
+        self.assertEqual(state.jwt_expiration, 30 * 24 * 60 * 60)
 
     def test_login_and_jwt_info(self):
         code, data = self.register_user()
@@ -918,7 +925,7 @@ class ApiTestCase(unittest.TestCase):
                 conn.execute(
                     "INSERT INTO usage_sessions (install_id, session_id, user_id, started_at, "
                     "last_seen_at, ended_at, duration_seconds, ip, app_version, platform) "
-                    "VALUES (?, ?, ?, ?, ?, ?, 100, ?, '2.4.1+20', 'android')",
+                    "VALUES (?, ?, ?, ?, ?, ?, 100, ?, '2.4.2+21', 'android')",
                     (install, sess, bob_id, started, seen, seen, ip),
                 )
         code, data = self.request("GET", "/api/v1/admin/users/%d/usage?days=7" % bob_id)

@@ -8,6 +8,7 @@ import 'package:ai_roleplay_chat/features/characters/data/character_repository.d
 import 'package:ai_roleplay_chat/features/characters/presentation/character_workshop_page.dart';
 import 'package:ai_roleplay_chat/features/chat/data/chat_api_client.dart';
 import 'package:ai_roleplay_chat/features/settings/data/api_profile_repository.dart';
+import 'package:ai_roleplay_chat/features/settings/data/app_settings_repository.dart';
 import 'package:ai_roleplay_chat/features/settings/domain/api_profile.dart';
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
@@ -46,9 +47,13 @@ class _FakeAssistant extends CharacterAssistantService {
   }) : super(api: _NoopApi(), profiles: profiles);
 
   final CharacterPatch patch;
+  CharacterPatchRequest? lastRequest;
 
   @override
-  Future<CharacterPatch> revise(CharacterPatchRequest request) async => patch;
+  Future<CharacterPatch> revise(CharacterPatchRequest request) async {
+    lastRequest = request;
+    return patch;
+  }
 }
 
 void main() {
@@ -147,5 +152,56 @@ void main() {
     await tester.tap(find.text('查看完整内容'));
     await tester.pumpAndSettle();
     expect(find.text(longValue), findsOneWidget);
+  });
+
+  testWidgets('工坊：自定义系统提示词可保存并传入生成请求', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final assistant = _FakeAssistant(ApiProfileRepository(db));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          characterAssistantProvider.overrideWithValue(assistant),
+        ],
+        child: const MaterialApp(home: CharacterWorkshopPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('设置创作系统提示词'));
+    await tester.pumpAndSettle();
+    final promptField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.maxLength == kCharacterCreatorSystemPromptMaxChars,
+    );
+    await tester.enterText(promptField, '  多用黑色幽默  ');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+
+    expect(
+      await AppSettingsRepository(db).characterCreatorSystemPrompt(),
+      '多用黑色幽默',
+    );
+    expect(find.text('编辑创作系统提示词'), findsOneWidget);
+
+    // 等保存提示条消失，避免遮挡底部生成按钮。
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '生成一个克制的角色');
+    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.pumpAndSettle();
+    expect(assistant.lastRequest?.customSystemPrompt, '多用黑色幽默');
+
+    await tester.tap(find.text('编辑创作系统提示词'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('恢复默认'));
+    await tester.pump();
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(await AppSettingsRepository(db).characterCreatorSystemPrompt(), '');
+    expect(find.text('设置创作系统提示词'), findsOneWidget);
   });
 }

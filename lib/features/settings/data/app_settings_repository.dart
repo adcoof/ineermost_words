@@ -38,6 +38,10 @@ const kReplyMaxCharsSetting = 'reply_max_chars';
 const kUserNicknameSetting = 'user_nickname';
 const kUserAvatarPathSetting = 'user_avatar_path';
 
+/// AI 角色工坊的自定义系统提示词（作为内置规则的补充）。
+const kCharacterCreatorSystemPromptSetting = 'character_creator_system_prompt';
+const int kCharacterCreatorSystemPromptMaxChars = 4000;
+
 /// 昵称留空时，群聊提示词与 UI 使用的中性称呼。
 const kDefaultUserName = '用户';
 
@@ -205,6 +209,32 @@ class AppSettingsRepository {
           SettingsCompanion(
             key: const Value(kReplyMaxCharsSetting),
             value: Value('$value'),
+          ),
+        );
+  }
+
+  /// AI 角色工坊的自定义系统提示词；缺省空串，写入时去除首尾空白并限长。
+  Future<String> characterCreatorSystemPrompt() async {
+    final q = db.select(db.settings)
+      ..where((t) => t.key.equals(kCharacterCreatorSystemPromptSetting));
+    final row = await q.getSingleOrNull();
+    return row?.value.trim() ?? '';
+  }
+
+  Future<void> setCharacterCreatorSystemPrompt(String value) async {
+    final trimmed = value.trim();
+    final runes = trimmed.runes.toList();
+    final normalized = runes.length > kCharacterCreatorSystemPromptMaxChars
+        ? String.fromCharCodes(
+            runes.take(kCharacterCreatorSystemPromptMaxChars),
+          )
+        : trimmed;
+    await db
+        .into(db.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion(
+            key: const Value(kCharacterCreatorSystemPromptSetting),
+            value: Value(normalized),
           ),
         );
   }

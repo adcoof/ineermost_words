@@ -80,6 +80,26 @@ void main() {
     expect(await repo.userAvatarPath(), isNull);
   });
 
+  test('AI 创作系统提示词：缺省空、去空白、限长并持久化', () async {
+    expect(await repo.characterCreatorSystemPrompt(), '');
+    await repo.setCharacterCreatorSystemPrompt('  多用黑色幽默  ');
+    expect(await repo.characterCreatorSystemPrompt(), '多用黑色幽默');
+    expect(
+      await AppSettingsRepository(db).characterCreatorSystemPrompt(),
+      '多用黑色幽默',
+    );
+
+    final tooLong = List.filled(
+      kCharacterCreatorSystemPromptMaxChars + 20,
+      '一',
+    ).join();
+    await repo.setCharacterCreatorSystemPrompt(tooLong);
+    expect(
+      (await repo.characterCreatorSystemPrompt()).runes.length,
+      kCharacterCreatorSystemPromptMaxChars,
+    );
+  });
+
   test('界面语言：缺省跟随系统，写入后往返', () async {
     expect(await repo.appLanguage(), AppLanguage.system);
     await repo.setAppLanguage(AppLanguage.en);

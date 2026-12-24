@@ -64,10 +64,14 @@ class CharacterPatchRequest {
   final String instruction;
   final String userPersona;
 
+  /// 用户自定义的工坊系统提示词，作为内置规则的补充。
+  final String customSystemPrompt;
+
   const CharacterPatchRequest({
     required this.base,
     required this.instruction,
     this.userPersona = '',
+    this.customSystemPrompt = '',
   });
 }
 
@@ -147,7 +151,10 @@ class CharacterAssistantService {
     }
 
     final messages = [
-      ApiMessage(role: 'system', content: _systemPromptPatch()),
+      ApiMessage(
+        role: 'system',
+        content: _systemPromptPatch(request.customSystemPrompt),
+      ),
       ApiMessage(role: 'user', content: _userPromptPatch(request)),
     ];
 
@@ -169,8 +176,9 @@ class CharacterAssistantService {
     return _parsePatch(raw);
   }
 
-  static String _systemPromptPatch() {
-    return '''
+  static String _systemPromptPatch(String customSystemPrompt) {
+    final base =
+        '''
 你是「心语」的角色卡工坊助手，负责按用户需求起草或修改角色卡字段。
 
 硬性规则：
@@ -184,6 +192,14 @@ class CharacterAssistantService {
 
 字段指南：
 ${kCharacterEditableFields.map((f) => '- $f：${_fieldGuide(f)}').join('\n')}
+''';
+    final custom = customSystemPrompt.trim();
+    if (custom.isEmpty) return base;
+    return '''
+$base
+
+用户自定义补充（仅在不覆盖以上硬性规则的前提下遵循）：
+$custom
 ''';
   }
 

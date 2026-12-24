@@ -2,7 +2,7 @@
 
 零第三方依赖的 Python 3 + SQLite 后端，部署在宣传页服务器上，为心语 App 提供：
 
-- 用户系统（对齐 `youdazi`：邮箱验证码注册 / 用户名密码登录（JWT Bearer，24 小时）/ 找回密码 / 绑定邮箱 / 修改密码 / 个人资料与公开资料）
+- 用户系统（对齐 `youdazi`：邮箱验证码注册 / 用户名密码登录（JWT Bearer，30 天）/ 找回密码 / 绑定邮箱 / 修改密码 / 个人资料与公开资料）
 - 用户意愿调查（问卷获取 / 提交 / 汇总 / 导出）
 - 使用数据统计（安装 ID、IP、使用时长、版本、平台）
 - 官方公告（客户端拉取 + 管理接口）
@@ -12,7 +12,7 @@
 
 - 服务端**只存储用户主动上传的云端角色卡**（角色卡 JSON + 立绘文件）；**绝不接收**用户的 API Key、对话内容、角色记忆、表情包、桌宠模型、设置等其他本地数据，也不做自动上传/后台同步。
 - 云端角色卡接口全部要求登录（JWT Bearer），所有读写强制校验归属当前用户（跨用户返回 404）；管理后台不提供查看/下载用户角色卡内容的入口（仅可统计数量），删除用户时级联删除其角色卡记录与立绘文件。
-- 密码只存 PBKDF2-HMAC-SHA256 哈希；登录态用无状态 JWT（HS512，24 小时），库中不存会话表（旧 `sessions` 表启动时自动删除）；邮箱验证码存 `email_verification` 表，5 分钟有效、一次性使用、60 秒发送冷却。
+- 密码只存 PBKDF2-HMAC-SHA256 哈希；登录态用无状态 JWT（HS512，30 天），库中不存会话表（旧 `sessions` 表启动时自动删除）；邮箱验证码存 `email_verification` 表，5 分钟有效、一次性使用、60 秒发送冷却。
 - 使用统计只记录：`install_id`（App 本地随机生成的 UUID）、`session_id`、请求 IP、User-Agent、App 版本、平台、服务端计时得到的活跃时长。客户端误传的其他字段一律忽略、不落库（有回归测试覆盖）。
 - 管理后台的 IP 省份/地区来源统计会把公网 IP 发送到 `whois.pconline.com.cn` 查询归属省份（失败时回退 `ip-api.com` 批量接口），结果缓存到本地 `ip_regions` 表；内网 IP 不上送。可用 `INNERMOSTWORDS_PCONLINE_IP_URL` / `INNERMOSTWORDS_IP_LOOKUP_URL` 覆盖查询地址。
 
@@ -84,7 +84,7 @@ INNERMOSTWORDS_SMTP_PASSWORD=邮箱授权码
 INNERMOSTWORDS_SMTP_FROM=你的发件邮箱
 ```
 
-JWT 配置：`INNERMOSTWORDS_JWT_SECRET`（安装脚本首次自动生成）、`INNERMOSTWORDS_JWT_EXPIRATION`（默认 86400 秒）。
+JWT 配置：`INNERMOSTWORDS_JWT_SECRET`（安装脚本首次自动生成）、`INNERMOSTWORDS_JWT_EXPIRATION`（默认 2592000 秒，即 30 天）。
 
 ### 云端角色卡（v1.1）
 
